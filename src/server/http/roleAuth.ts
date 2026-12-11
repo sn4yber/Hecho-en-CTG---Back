@@ -3,10 +3,19 @@ import "server-only";
 import { errors as joseErrors, jwtVerify, SignJWT } from "jose";
 
 import { getRequiredEnv } from "@/server/config/env";
-import { findAuthUser, type AuthUser, type UserRole } from "@/server/repositories/authRepository";
+import {
+  findActiveSession,
+  type AuthUser,
+  type UserRole,
+} from "@/server/repositories/authRepository";
 import { HttpError } from "@/server/http/errors";
 
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
+
+interface AccessClaims {
+  userId: string;
+  sessionId: string;
+}
 
 function getJwtKey(): Uint8Array {
   const secret = getRequiredEnv("JWT_SECRET");
@@ -19,10 +28,13 @@ function getJwtKey(): Uint8Array {
   return key;
 }
 
-export async function createAccessToken(userId: string): Promise<string> {
+export async function createAccessToken(
+  userId: string,
+  sessionId: string,
+): Promise<string> {
   const nowSeconds = Math.floor(Date.now() / 1000);
 
-  return new SignJWT({})
+  return new SignJWT({ sid: sessionId })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
     .setIssuedAt(nowSeconds)
@@ -30,22 +42,23 @@ export async function createAccessToken(userId: string): Promise<string> {
     .sign(getJwtKey());
 }
 
-export async function requireAuthenticatedUser(request: Request): Promise<AuthUser> {
+async function verifyAccessToken(request: Request): Promise<AccessClaims> {
   const authorization = request.headers.get("authorization");
   const tokenMatch = authorization?.match(/^Bearer ([^\s]+)$/i);
   if (!tokenMatch) {
     throw new HttpError(401, "Se requiere un token Bearer");
   }
 
-  let subject: string;
   try {
     const { payload } = await jwtVerify(tokenMatch[1], getJwtKey(), {
       algorithms: ["HS256"],
     });
-    if (typeof payload.sub !== "string") {
+
+    if (typeof payload.sub !== "string" || typeof payload.sid !== "string") {
       throw new HttpError(401, "Token inválido");
     }
-    subject = payload.sub;
+
+    return { userId: payload.sub, sessionId: payload.sid };
   } catch (error) {
     if (error instanceof HttpError) throw error;
     if (error instanceof joseErrors.JOSEError) {
@@ -53,12 +66,23 @@ export async function requireAuthenticatedUser(request: Request): Promise<AuthUs
     }
     throw error;
   }
+}
 
-  const user = await findAuthUser(subject);
+export async function requireSession(
+  request: Request,
+): Promise<{ user: AuthUser; sessionId: string }> {
+  const claims = await verifyAccessToken(request);
+
+  const user = await findActiveSession(claims.userId, claims.sessionId);
   if (!user) {
-    throw new HttpError(401, "La cuenta no existe o está inactiva");
+    throw new HttpError(401, "La sesión no existe, expiró o fue revocada");
   }
 
+  return { user, sessionId: claims.sessionId };
+}
+
+export async function requireAuthenticatedUser(request: Request): Promise<AuthUser> {
+  const { user } = await requireSession(request);
   return user;
 }
 
@@ -66,9 +90,11 @@ export async function requireRoles(
   request: Request,
   allowedRoles: readonly UserRole[],
 ): Promise<AuthUser> {
-  const user = await requireAuthenticatedUser(request);
+  const { user } = await requireSession(request);
+
   if (!user.roles.some((role) => allowedRoles.includes(role))) {
     throw new HttpError(403, "No tienes permisos para este recurso");
   }
+
   return user;
 }

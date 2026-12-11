@@ -16,6 +16,30 @@ export function getDbPool(): Pool {
   return globalForPostgres.postgresPool;
 }
 
+export function postgresErrorCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) {
+    return undefined;
+  }
+
+  return typeof error.code === "string" ? error.code : undefined;
+}
+
+/**
+ * Fija el actor para los triggers de auditoría dentro de una transacción.
+ * Debe llamarse después de `BEGIN` y antes de la escritura.
+ */
+export async function setAuditActor(
+  client: PoolClient,
+  userId: string,
+  role: string,
+): Promise<void> {
+  await client.query(
+    `SELECT set_config('app.current_user_id', $1, true),
+            set_config('app.current_role', $2, true)`,
+    [userId, role],
+  );
+}
+
 export async function withTransaction<T>(
   operation: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
