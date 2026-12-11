@@ -15,5 +15,6 @@ export function jsonError(error: unknown): Response {
     return Response.json({ error: error.message }, { status: error.status });
   }
 
+  console.error("[api] error no controlado", error);
   return Response.json({ error: "Error interno" }, { status: 500 });
 }
