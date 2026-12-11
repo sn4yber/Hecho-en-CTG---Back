@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const healthResponseSchema = z.object({
   status: z.literal("ok"),
-  architecture: z.literal("monolith-client-server"),
+  role: z.literal("backend"),
   runtime: z.string(),
 });
 
