@@ -5,6 +5,9 @@ El flujo completo se prueba con:
 ```bash
 npm run dev
 node scripts/mvp-flow.mjs
+node scripts/media-availability-flow.mjs
+node scripts/complaint-flow.mjs
+node scripts/price-flow.mjs
 ```
 
 El script crea datos temporales, verifica los 10 criterios y **limpia todo al final**.

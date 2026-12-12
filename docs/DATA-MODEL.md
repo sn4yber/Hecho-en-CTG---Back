@@ -10,6 +10,10 @@ beneficios, bono, capacitación, chat, recomendaciones, RNT y comisiones es:
 - `db/patches/2026-12-12-reward-redemption-idempotency.sql`
 - `db/patches/2026-12-12-conversations-services.sql`
 - `db/patches/2026-12-12-tourist-onboarding.sql`
+- `db/patches/2026-12-12-media-availability.sql`
+- `db/patches/2026-12-12-complaint-taxonomy.sql`
+- `db/patches/2026-12-12-price-transparency.sql`
+- `db/patches/2026-12-12-price-transparency-views.sql`
 - `db/patches/2026-12-11-auth-sessions.sql`
 - `db/patches/2026-12-11-audit-redact-password-hash.sql`
 
@@ -71,7 +75,10 @@ Semillas actuales (configuración, no datos de demo):
 | `seal_events` | Historial de sello (inmutable) |
 | `provider_status_history` | Historial de estado (inmutable) |
 | `reference_prices` | Precio vigente e histórico |
-| `provider_services` | Oferta concreta: nombre, precio y unidad |
+| `provider_services` | Oferta concreta: nombre, precio, unidad, incluye/excluye, duración y foto |
+| `provider_availability` | Ventanas semanales de atención |
+| `provider_blackout_dates` | Fechas puntuales sin atención |
+| `media` | Metadatos de fotos y archivos |
 
 > El prestador sigue siendo la unidad de servicio y el sello activo lo publica. La
 > tabla `provider_services` es una capa opcional para que el prestador detalle sus
@@ -82,9 +89,10 @@ Semillas actuales (configuración, no datos de demo):
 | Tabla | Propósito |
 |---|---|
 | `reviews` | Calificaciones (una por prestador/día; `booking_id` opcional) |
-| `complaints` | Quejas (turista o anfitrión) |
+| `complaints` | Quejas con categoría, severidad, evidencia y resolución |
+| `v_provider_risk_flags` | Banderas internas de riesgo por prestador |
 | `rating_alerts` | Alertas por promedio bajo |
-| `bookings` | Reservas (monto, confirmación del turista, cierre) |
+| `bookings` | Reservas con monto cotizado, monto final, confirmación y comprobante |
 | `conversations` | Conversaciones turista-prestador |
 | `messages` | Mensajes |
 | `recommendations` | Recomendaciones validadas |

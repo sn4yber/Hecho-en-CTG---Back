@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { complaintCategories, complaintSeverities } from "./complaints";
+
 const pagination = {
   limit: z.coerce.number().int().min(1).max(50).default(20),
   offset: z.coerce.number().int().min(0).default(0),
@@ -20,6 +22,9 @@ export const hostAlertQuerySchema = z.object({
 
 export const hostComplaintQuerySchema = z.object({
   status: z.enum(["OPEN", "UPHELD", "DISMISSED"]).optional(),
+  category: z.enum(complaintCategories).optional(),
+  severity: z.enum(complaintSeverities).optional(),
+  providerId: z.uuid().optional(),
   ...pagination,
 });
 

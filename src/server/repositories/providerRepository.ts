@@ -15,6 +15,11 @@ export interface ProviderProfile {
   shortDescription: string | null;
   status: ProviderStatus;
   formalizationStatus: FormalizationStatus;
+  photoMediaId: string | null;
+  photoUrl: string | null;
+  priceListMediaId: string | null;
+  priceListUrl: string | null;
+  experienceYears: number | null;
   neighborhood: { id: string; name: string; city: string };
   host: { id: string; name: string; organizationName: string | null };
   category: { id: string; name: string } | null;
@@ -48,6 +53,8 @@ export interface PublicProviderItem {
   reviewCount: number;
   formalizationStatus: FormalizationStatus;
   completedBookings: number;
+  photoUrl: string | null;
+  experienceYears: number | null;
   tier: { code: string; name: string; position: number } | null;
 }
 
@@ -79,6 +86,9 @@ interface ProviderProfileRow {
   businessName: string;
   shortDescription: string | null;
   status: ProviderStatus;
+  photoMediaId: string | null;
+  priceListMediaId: string | null;
+  experienceYears: number | null;
   createdAt: Date;
   updatedAt: Date;
   neighborhoodId: string;
@@ -105,6 +115,9 @@ const providerProfileSelect = `
          p.business_name AS "businessName",
          p.short_description AS "shortDescription",
          p.status,
+         p.photo_media_id AS "photoMediaId",
+         p.price_list_media_id AS "priceListMediaId",
+         p.experience_years AS "experienceYears",
          p.created_at AS "createdAt",
          p.updated_at AS "updatedAt",
          n.id AS "neighborhoodId",
@@ -153,6 +166,13 @@ function mapProviderProfile(row: ProviderProfileRow): ProviderProfile {
     shortDescription: row.shortDescription,
     status: row.status,
     formalizationStatus: (row.formalizationStatus ?? "NOT_FORMALIZED") as FormalizationStatus,
+    photoMediaId: row.photoMediaId,
+    photoUrl: row.photoMediaId ? `/api/v1/media/${row.photoMediaId}` : null,
+    priceListMediaId: row.priceListMediaId,
+    priceListUrl: row.priceListMediaId
+      ? `/api/v1/media/${row.priceListMediaId}`
+      : null,
+    experienceYears: row.experienceYears,
     neighborhood: {
       id: row.neighborhoodId,
       name: row.neighborhoodName,
@@ -277,6 +297,11 @@ export async function updateProviderProfile(
     assignments.push(`category_id = $${values.length}`);
   }
 
+  if (input.experienceYears !== undefined) {
+    values.push(input.experienceYears);
+    assignments.push(`experience_years = $${values.length}`);
+  }
+
   if (assignments.length === 0) return;
 
   assignments.push("updated_at = now()");
@@ -356,6 +381,8 @@ interface PublicProviderBaseRow {
   reviewCount: string;
   formalizationStatus: string;
   completedBookings: number;
+  photoUrl: string | null;
+  experienceYears: number | null;
   tierCode: string | null;
   tierName: string | null;
   tierPosition: number | null;
@@ -380,6 +407,8 @@ function mapPublicProvider(row: PublicProviderBaseRow): PublicProviderItem {
     reviewCount: Number(row.reviewCount),
     formalizationStatus: row.formalizationStatus as FormalizationStatus,
     completedBookings: Number(row.completedBookings),
+    photoUrl: row.photoUrl,
+    experienceYears: row.experienceYears,
     tier:
       row.tierCode && row.tierName && row.tierPosition !== null
         ? {
@@ -424,6 +453,10 @@ export async function listPublicProviders(
             v.review_count AS "reviewCount",
             v.formalization_status AS "formalizationStatus",
             ppos.completed_bookings AS "completedBookings",
+            CASE WHEN p.photo_media_id IS NOT NULL
+                 THEN '/api/v1/media/' || p.photo_media_id::text
+            END AS "photoUrl",
+            p.experience_years AS "experienceYears",
             ppos.tier_code AS "tierCode",
             ppos.tier_name AS "tierName",
             ppos.tier_position AS "tierPosition",
@@ -470,10 +503,15 @@ export async function getPublicProviderByShortCode(
             v.review_count AS "reviewCount",
             v.formalization_status AS "formalizationStatus",
             ppos.completed_bookings AS "completedBookings",
+            CASE WHEN p.photo_media_id IS NOT NULL
+                 THEN '/api/v1/media/' || p.photo_media_id::text
+            END AS "photoUrl",
+            p.experience_years AS "experienceYears",
             ppos.tier_code AS "tierCode",
             ppos.tier_name AS "tierName",
             ppos.tier_position AS "tierPosition"
        FROM v_provider_public v
+       JOIN providers p ON p.id = v.provider_id
        JOIN v_provider_positioning ppos ON ppos.provider_id = v.provider_id
       WHERE v.short_code = $1`,
     [shortCode],

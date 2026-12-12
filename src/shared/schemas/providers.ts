@@ -5,12 +5,14 @@ export const updateProviderSchema = z
     businessName: z.string().trim().min(1).max(200).optional(),
     shortDescription: z.string().trim().max(1000).nullable().optional(),
     categoryId: z.uuid().nullable().optional(),
+    experienceYears: z.coerce.number().int().min(0).max(80).nullable().optional(),
   })
   .refine(
     (data) =>
       data.businessName !== undefined ||
       data.shortDescription !== undefined ||
-      data.categoryId !== undefined,
+      data.categoryId !== undefined ||
+      data.experienceYears !== undefined,
     { message: "Envía al menos un campo para actualizar" },
   );
 

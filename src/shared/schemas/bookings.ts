@@ -24,6 +24,12 @@ export const bookingStatusSchema = z.object({
   status: z.enum(["CONFIRMED", "REJECTED", "CANCELLED", "COMPLETED"]),
 });
 
+export const finalAmountSchema = z.object({
+  finalAmountCop: z.coerce.number().positive().max(9_999_999_999.99),
+});
+
+export type FinalAmountInput = z.infer<typeof finalAmountSchema>;
+
 export const bookingListQuerySchema = z.object({
   status: z.enum(bookingStatuses).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),

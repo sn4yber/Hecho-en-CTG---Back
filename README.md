@@ -84,6 +84,94 @@ comisión.
 
 ---
 
+## Pitch y demo
+
+### Pitch en 30 segundos
+
+**Yo Soy CTG** es la infraestructura de confianza y formalización del turismo local.
+Hace visible al prestador informal, le da un sello verificable, pone el precio claro y lo
+acompaña a formalizarse. El turista encuentra, conversa y reserva sin pagar por
+adelantado; el anfitrión y los programas públicos gestionan la confianza con datos y
+trazabilidad.
+
+### El problema
+
+- Más de la mitad de la economía de Cartagena es informal; en transporte y alimentos
+  la informalidad supera el 70–80%.
+- El turista no sabe a quién comprarle, cuánto debería pagar ni si hay respaldo.
+- Las quejas se repiten: cobros abusivos, precios no visibles, doble menú, acoso
+  comercial, publicidad engañosa, falta de seguros y la táctica de la “muestra gratis”.
+- El prestador informal no tiene herramientas para mostrar confianza ni un camino claro
+  para formalizarse.
+
+### La solución
+
+No es un directorio más. Es una capa de confianza con cuatro piezas:
+
+1. **Sello y reputación:** el prestador aparece con sello activo, reseñas y escalón.
+2. **Precio claro:** lista de precios, qué incluye, qué no incluye y monto final
+   confirmado antes de completar.
+3. **Comunicación y reserva:** conversación directa, reserva sin pago en línea y
+   comprobante privado.
+4. **Formalización acompañada:** puntos, capacitación, ruta CIIU → Cámara → RNT y bono
+   con presupuesto.
+
+### Por qué no es otro directorio
+
+| Directorio típico | Yo Soy CTG |
+|---|---|
+| Muestra negocios | Verifica sello, formalización y riesgo |
+| Cobra por aparecer | Cobra por operar confianza y formalización |
+| No acompaña el precio | Exige precio visible y confirmación del monto final |
+| No gestiona quejas | Clasifica quejas, evidencia y banderas internas |
+| No mide formalización | Mide ruta, RNT, bono y resultados por barrio |
+
+### Propuesta de valor
+
+| Actor | Qué gana |
+|---|---|
+| Turista | Encuentra prestadores con sello, precio claro, conversación directa y sin prepago |
+| Prestador | Visibilidad, confianza, precio justo, puntos y ruta de formalización |
+| Anfitrión | Panel, sellos, quejas, alertas, ranking y reportes |
+| Programa público | Trazabilidad, embudo de formalización y evidencia de impacto |
+| Aliado/patrocinador | Canal con prestadores locales y beneficios medibles |
+
+### Guion de demo
+
+1. **Turista se registra y completa onboarding** con país, documento y datos de viaje.
+2. **Busca un prestador** por barrio o categoría; ve sello, foto, precio, servicios y
+   disponibilidad.
+3. **Conversa con el prestador** dentro de la plataforma.
+4. **Reserva** con monto cotizado; el prestador define el monto final y el turista lo
+   confirma si cambió. Se genera comprobante privado.
+5. **Después del servicio**, el turista califica o crea una queja con categoría,
+   severidad y evidencia.
+6. **El anfitrión ve la queja y las banderas internas**; el admin ve el riesgo global.
+7. **El prestador ve sus puntos, su ruta de formalización y su bono**; el anfitrión ve
+   el ranking del barrio.
+8. **Ctgbot** muestra cómo el turista puede hacer lo mismo conversando.
+
+### Métricas para el pitch
+
+- Turistas registrados y onboarding completo.
+- Búsquedas con contacto o reserva.
+- Reservas completadas y ticket promedio.
+- Porcentaje de reservas con monto final confirmado.
+- Formalizaciones iniciadas y completadas.
+- Quejas por categoría y tiempo de resolución.
+- Prestadores con precio visible y documentos de cumplimiento.
+- Distribución del gasto por barrio.
+
+### Qué no prometemos
+
+- No hay pago en línea en esta versión.
+- El sello no reemplaza la verificación legal ni el RNT.
+- Una queja no suspende automáticamente a nadie.
+- El bono no está garantizado: depende de requisitos y presupuesto.
+- No publicamos una lista negra de prestadores.
+
+---
+
 ## Qué puede hacer cada rol
 
 | Rol | Uso |
@@ -95,6 +183,162 @@ comisión.
 | `AUDITOR` | Lectura administrativa y auditoría |
 
 `ADMIN` y `AUDITOR` no se crean desde el registro público.
+
+---
+
+## Qué resuelve cada funcionalidad
+
+### 1. Identidad, roles y confianza
+
+**Problema:** el turista no sabe quién es quién y el prestador informal no tiene una
+señal de confianza.
+
+**Qué hace:**
+- Registro y login con roles `TOURIST`, `HOST`, `PROVIDER`, `ADMIN`, `AUDITOR`.
+- Onboarding del turista con país, documento, viaje y consentimiento de trazabilidad.
+- Onboarding asistido del prestador: el anfitrión lo crea, le da sello y luego el
+  prestador reclama su cuenta.
+- Sello activo con QR/código corto.
+
+**Cómo funciona:**
+- `POST /auth/register`, `POST /auth/login` y `GET /auth/me`.
+- `PATCH /tourists/me` para completar el onboarding.
+- `POST /hosts/me/providers` + `POST /auth/claim` + `POST /providers/:id/seals`.
+- El sello se resuelve con `GET /seals/code/:shortCode`.
+
+**Demo:** registrar un turista, completar su país/documento y mostrar un prestador con
+sello activo y QR.
+
+### 2. Descubrimiento y perfil público
+
+**Problema:** el turista no encuentra opciones confiables ni sabe qué ofrece cada
+prestador.
+
+**Qué hace:**
+- Búsqueda por barrio, categoría, texto, formalización y orden.
+- Perfil público con foto, descripción, servicios, precios, disponibilidad y reseñas.
+- Fotos de perfil, servicios y lista de precios.
+
+**Cómo funciona:**
+- `GET /providers?barrio=&categoria=&q=&sort=&formalization=`.
+- `GET /providers/:id` devuelve perfil, servicios, disponibilidad y reseñas.
+- `POST /media` con `PROVIDER_PHOTO`, `SERVICE_PHOTO` o `PROVIDER_PRICE_LIST`.
+
+**Demo:** buscar “fritos en Crespo” y abrir el perfil público con foto, precio y
+disponibilidad.
+
+### 3. Conversación turista-prestador
+
+**Problema:** el turista no tiene un canal directo y confiable antes de reservar.
+
+**Qué hace:**
+- Abre una conversación por pareja turista/prestador.
+- Permite enviar mensajes con autorización de participantes.
+- El primer mensaje del prestador suma puntos.
+
+**Cómo funciona:**
+- `POST /conversations`, `GET /conversations/me`.
+- `GET/POST /conversations/:id/messages`.
+- Solo el turista y el prestador de esa conversación pueden leer o escribir.
+
+**Demo:** abrir conversación, enviar un mensaje y mostrar la bandeja del prestador.
+
+### 4. Reservas y precio transparente
+
+**Problema:** la queja número uno es el cobro abusivo y el precio que cambia al final.
+
+**Qué hace:**
+- Reserva con monto cotizado.
+- El prestador puede definir un monto final.
+- Si el monto final cambia, el turista debe confirmarlo antes de completar.
+- Comprobante privado de la reserva.
+- Sin pago en línea: se paga directo en el destino.
+
+**Cómo funciona:**
+- `POST /bookings` con `amountCop` cotizado.
+- `PATCH /bookings/:id/final-amount` y `POST /bookings/:id/confirm-amount`.
+- La comisión se calcula sobre el monto final.
+- `POST /media` con `BOOKING_RECEIPT` para el comprobante.
+
+**Demo:** reservar por $16.000, cambiar el monto final a $20.000, intentar completar
+sin confirmar (falla) y luego confirmar como turista.
+
+### 5. Reputación, quejas y riesgo
+
+**Problema:** las quejas se pierden en texto libre y no se pueden priorizar.
+
+**Qué hace:**
+- Reseñas verificables con sello activo.
+- Quejas con categoría, severidad y evidencia.
+- Banderas internas por precio, acoso, seguridad, publicidad engañosa y reincidencia.
+- Filtros para anfitrión y administración.
+
+**Cómo funciona:**
+- `POST /reviews` y `GET /providers/:id/reviews`.
+- `POST /complaints` con `category`, `severity` y descripción.
+- Evidencia con `POST /media` usando `COMPLAINT_EVIDENCE`.
+- `GET /hosts/me/complaints` y `GET /admin/complaints` con filtros.
+- `GET /hosts/me/providers/:providerId/risk-flags` y `GET /admin/risk-flags`.
+
+**Demo:** crear una queja de precio con evidencia, verla en el panel del anfitrión y
+mostrar cómo sube el riesgo del prestador. Luego resolverla y ver cómo baja.
+
+### 6. Puntos, capacitación y formalización
+
+**Problema:** el prestador no tiene un camino claro ni incentivos para formalizarse.
+
+**Qué hace:**
+- Puntos por eventos verificables.
+- Capacitación progresiva que no bloquea el uso.
+- Ruta de formalización con RNT.
+- Bono único con presupuesto, aprobación y auditoría.
+- Posicionamiento por escalones.
+
+**Cómo funciona:**
+- `GET /providers/me/points` y `/points/transactions`.
+- `GET/PATCH /providers/me/training`.
+- `GET /providers/me/formalization/journey` y `POST .../rnt`.
+- `GET/POST/DELETE /providers/me/formalization/grant`.
+- `GET /providers/me/positioning`.
+
+**Demo:** mostrar puntos ganados por una reserva, avanzar un módulo, enseñar la ruta y
+la elegibilidad del bono.
+
+### 7. Comisiones, earnings y casos de éxito
+
+**Problema:** la plataforma necesita sostenerse sin castigar al prestador ni cobrarle
+al turista.
+
+**Qué hace:**
+- Comisión baja solo cuando el servicio se completa.
+- 5% base y 3% para formalizados.
+- El turista nunca ve la comisión.
+- Casos de éxito con consentimiento y RNT activo.
+
+**Cómo funciona:**
+- `GET /providers/me/earnings` y `/earnings/commissions`.
+- `GET/PATCH /admin/commission-settings`.
+- `GET/PUT /providers/me/success-case` y `GET /success-cases`.
+
+**Demo:** mostrar una venta informal al 5%, luego una formalizada al 3%, y el caso de
+éxito publicado.
+
+### 8. Ctgbot y frontend
+
+**Problema:** el turista no quiere aprender un formulario largo ni navegar menús.
+
+**Qué hace:**
+- Ctgbot busca, conversa, reserva y explica reglas en lenguaje natural.
+- El backend valida la respuesta del modelo y ejecuta acciones.
+- CORS abierto para localhost y previews de Vercel.
+
+**Cómo funciona:**
+- `GET /chat/prompt` y `POST /chat/validate`.
+- Contrato JSON con `reply`, `intent`, `actions`, `needsConfirmation` y `handoff`.
+- El modelo no ejecuta SQL ni endpoints: propone acciones y el backend las valida.
+
+**Demo:** mostrar el prompt de Ctgbot y una conversación de ejemplo: buscar, conversar,
+reservar y confirmar monto.
 
 ---
 
@@ -156,8 +400,9 @@ comisión.
 | `GET` | `/api/v1/bookings/me` | `TOURIST` |
 | `PATCH` | `/api/v1/bookings/:id/status` | `TOURIST`/`PROVIDER` propietario |
 | `POST` | `/api/v1/bookings/:id/confirm` | `TOURIST` propietario |
+| `POST` | `/api/v1/bookings/:id/confirm-amount` | `TOURIST` propietario |
 | `POST` | `/api/v1/reviews` | `TOURIST` |
-| `POST` | `/api/v1/complaints` | `TOURIST` |
+| `POST` | `/api/v1/complaints` | `TOURIST`/`HOST` |
 
 ### Catálogos y búsqueda
 
@@ -167,9 +412,13 @@ comisión.
 | `GET` | `/api/v1/catalogs/categorias` | público |
 | `GET` | `/api/v1/catalogs/barrios/:id/anfitriones` | público |
 | `GET` | `/api/v1/providers` | público |
+| `GET` | `/api/v1/providers/:id` | público |
+| `GET` | `/api/v1/providers/:id/availability` | público |
 | `GET` | `/api/v1/providers/:id/reviews` | público |
 | `GET` | `/api/v1/providers/:id/services` | público |
+| `GET` | `/api/v1/formalization/steps` | público |
 | `GET` | `/api/v1/seals/code/:shortCode` | público |
+| `GET` | `/api/v1/media/:id` | público |
 | `GET` | `/api/v1/success-cases` | público |
 | `GET` | `/api/v1/training/modules` | público |
 
@@ -181,7 +430,14 @@ comisión.
 | `PUT` | `/api/v1/providers/me/reference-price` | `PROVIDER` |
 | `GET/POST` | `/api/v1/providers/me/services` | `PROVIDER` |
 | `PATCH/DELETE` | `/api/v1/providers/me/services/:id` | `PROVIDER` |
+| `GET/POST` | `/api/v1/providers/me/availability` | `PROVIDER` |
+| `PATCH/DELETE` | `/api/v1/providers/me/availability/:id` | `PROVIDER` |
+| `POST` | `/api/v1/providers/me/blackout-dates` | `PROVIDER` |
+| `DELETE` | `/api/v1/providers/me/blackout-dates/:id` | `PROVIDER` |
+| `POST` | `/api/v1/media` | `TOURIST`/`PROVIDER`/`HOST` |
+| `DELETE` | `/api/v1/media/:id` | propietario/admin |
 | `GET` | `/api/v1/providers/me/bookings` | `PROVIDER` |
+| `PATCH` | `/api/v1/bookings/:id/final-amount` | `PROVIDER` propietario |
 | `GET` | `/api/v1/providers/me/conversations` | `PROVIDER` |
 | `GET` | `/api/v1/providers/me/points` | `PROVIDER` |
 | `GET` | `/api/v1/providers/me/points/transactions` | `PROVIDER` |
@@ -205,13 +461,16 @@ comisión.
 
 | Método | Ruta | Rol |
 |---|---|---|
+| `GET` | `/api/v1/hosts/me/providers` | `HOST` |
 | `POST` | `/api/v1/hosts/me/providers` | `HOST` |
 | `PATCH` | `/api/v1/hosts/me/providers/:providerId/reference-price` | `HOST` |
 | `GET` | `/api/v1/hosts/me/providers/:providerId/journey` | `HOST` |
 | `POST` | `/api/v1/providers/:id/seals` | `HOST` |
 | `PATCH` | `/api/v1/seals/:id/status` | `HOST` |
 | `GET` | `/api/v1/hosts/me/complaints` | `HOST` |
+| `GET` | `/api/v1/hosts/me/complaints/:id` | `HOST` |
 | `PATCH` | `/api/v1/hosts/me/complaints/:id` | `HOST` |
+| `GET` | `/api/v1/hosts/me/providers/:providerId/risk-flags` | `HOST` |
 | `GET` | `/api/v1/hosts/me/alerts` | `HOST` |
 | `GET` | `/api/v1/hosts/me/leaderboard` | `HOST` |
 
@@ -221,6 +480,10 @@ comisión.
 |---|---|---|
 | `GET` | `/api/v1/admin/reports` | `ADMIN`/`AUDITOR` |
 | `GET` | `/api/v1/admin/audit` | `ADMIN`/`AUDITOR` |
+| `GET` | `/api/v1/admin/complaints` | `ADMIN`/`AUDITOR` |
+| `GET` | `/api/v1/admin/complaints/:id` | `ADMIN`/`AUDITOR` |
+| `GET` | `/api/v1/admin/providers/:providerId/risk-flags` | `ADMIN`/`AUDITOR` |
+| `GET` | `/api/v1/admin/risk-flags` | `ADMIN`/`AUDITOR` |
 | `GET` | `/api/v1/admin/tourists` | `ADMIN`/`AUDITOR` |
 | `GET` | `/api/v1/admin/tourists/:id` | `ADMIN`/`AUDITOR` |
 | `GET/PATCH` | `/api/v1/admin/commission-settings` | `ADMIN`/`AUDITOR` / `ADMIN` |
@@ -249,6 +512,102 @@ comisión.
 |---|---|---|
 | `GET` | `/api/v1/chat/prompt` | `ADMIN`/`AUDITOR` |
 | `POST` | `/api/v1/chat/validate` | `ADMIN`/`AUDITOR` |
+
+---
+
+## Integración frontend (contrato técnico)
+
+### Base y autenticación
+
+- Base: `NEXT_PUBLIC_API_URL` + `/api/v1`.
+- Header privado: `Authorization: Bearer <accessToken>`.
+- `accessToken` dura 15 minutos; `refreshToken` dura 30 días y rota.
+- Renueva con `POST /auth/refresh`; si falla, vuelve al login.
+- `GET /auth/me` devuelve roles y datos del usuario.
+- No guardes tokens de `ADMIN` en el cliente público.
+
+### Formato de respuesta
+
+- La mayoría de listas devuelven `{ "items": [...], "total": n }`.
+- Los catálogos devuelven un arreglo directo.
+- Los errores devuelven `{ "error": "mensaje" }`.
+- Maneja `401` (refresh/login), `403` (permiso), `404` (no disponible),
+  `409` (conflicto de estado), `400` (validación) y `500`.
+
+### Convenciones
+
+- IDs: UUID.
+- Fechas: `YYYY-MM-DD`.
+- Dinero: número en COP, sin separadores.
+- Paginación: `limit` y `offset`.
+- Multipart: `POST /media` con `FormData`.
+- Evidencia y comprobantes son privados: envía el Bearer también al abrir
+  `/api/v1/media/:id`.
+
+### Medios
+
+| `entityType` | `entityId` | Visibilidad |
+|---|---|---|
+| `PROVIDER_PHOTO` | no | pública |
+| `TOURIST_PHOTO` | no | pública |
+| `SERVICE_PHOTO` | servicio | pública |
+| `PROVIDER_PRICE_LIST` | no | pública |
+| `COMPLAINT_EVIDENCE` | queja | privada |
+| `BOOKING_RECEIPT` | reserva | privada |
+
+Formatos: JPG, PNG, WEBP, AVIF. Máximo 5 MB.
+
+### Estados que el front debe respetar
+
+**Reserva:**
+
+```text
+REQUESTED → CONFIRMED → COMPLETED
+     ↘ REJECTED
+REQUESTED/CONFIRMED → CANCELLED
+```
+
+- El turista confirma realización con `/confirm`.
+- El prestador define monto final con `/final-amount`.
+- Si el monto final cambia, el turista confirma con `/confirm-amount`.
+- El prestador no puede completar sin esas confirmaciones.
+
+**Bono:**
+
+```text
+SUBMITTED → UNDER_REVIEW → APPROVED → PAID → CLOSED
+                    ↘ REJECTED
+        ↖ CANCELLED
+```
+
+**Queja:** `OPEN → UPHELD | DISMISSED`.
+
+### Reglas de UI que evitan errores
+
+- No muestres “reservado” hasta que el backend responda `201`.
+- No muestres “completado” hasta que el backend confirme `COMPLETED`.
+- Si el backend devuelve `409`, recarga el estado antes de reintentar.
+- Para escribir una reseña, usa el `shortCode` del sello.
+- Para una queja, exige `category`; la evidencia se sube después de crearla.
+- Para el bono, muestra requisitos y estado; no prometas aprobación.
+- Las banderas de riesgo son solo para anfitrión/admin, nunca en la vista pública.
+- El turista nunca ve comisiones ni datos internos del prestador.
+
+### Orden recomendado de carga
+
+1. `GET /catalogs/barrios` y `/catalogs/categorias`.
+2. `GET /auth/me` y, si es turista, `GET /tourists/me`.
+3. `GET /providers` para el catálogo.
+4. `GET /providers/:id` para el detalle.
+5. `GET /providers/:id/availability` antes de reservar.
+6. `POST /bookings` y luego el flujo de monto final.
+7. `GET /bookings/me` o `/providers/me/bookings` para el estado.
+
+### CORS
+
+El backend permite por defecto `localhost:3000`, `localhost:3001` y
+`https://*.vercel.app`. Si el front vive en otro dominio, se agrega en
+`CORS_ORIGINS`.
 
 ---
 
@@ -377,6 +736,7 @@ Actualización parcial:
 - `departureDate` debe ser igual o posterior a `arrivalDate`.
 - `onboardingComplete` requiere país, documento y consentimiento.
 - El documento es privado: solo lo ve el turista y administración/auditoría.
+- Foto de perfil: `POST /api/v1/media` con `entityType=TOURIST_PHOTO`. La respuesta del perfil incluye `photoUrl`.
 
 ---
 
@@ -385,14 +745,17 @@ Actualización parcial:
 ### Perfil
 
 - `GET /api/v1/providers/me`
-- `PATCH /api/v1/providers/me` con `businessName`, `shortDescription`, `categoryId`.
+- `PATCH /api/v1/providers/me` con `businessName`, `shortDescription`, `categoryId`, `experienceYears`.
 - `PUT /api/v1/providers/me/reference-price` con `{ amountCop, unit? }`.
+- Foto: `POST /api/v1/media` con `entityType=PROVIDER_PHOTO`.
+- Lista de precios: `POST /api/v1/media` con `entityType=PROVIDER_PRICE_LIST`. El perfil devuelve `priceListUrl`.
 
 ### Servicios
 
 - `GET/POST /api/v1/providers/me/services`
 - `PATCH/DELETE /api/v1/providers/me/services/:id`
 - `GET /api/v1/providers/:id/services` — público, solo activos y con sello.
+- Foto de servicio: `POST /api/v1/media` con `entityType=SERVICE_PHOTO` y `entityId`.
 
 ```json
 {
@@ -400,9 +763,52 @@ Actualización parcial:
   "description": "Porción de 6 unidades",
   "priceCop": 8000,
   "unit": "por persona",
+  "priceIncludes": "6 fritos y salsa",
+  "priceExcludes": "Bebidas y propina",
+  "durationMinutes": 20,
+  "priceNotes": "Precio por persona",
   "active": true
 }
 ```
+
+La idea es que el turista vea **qué paga, qué incluye y qué no** antes de reservar.
+
+### Disponibilidad
+
+- `GET/POST /api/v1/providers/me/availability`
+- `PATCH/DELETE /api/v1/providers/me/availability/:id`
+- `POST /api/v1/providers/me/blackout-dates`
+- `DELETE /api/v1/providers/me/blackout-dates/:id`
+- `GET /api/v1/providers/:id/availability` — público.
+
+```json
+{
+  "weekday": 6,
+  "startTime": "09:00",
+  "endTime": "17:00",
+  "capacity": 10,
+  "active": true
+}
+```
+
+- `weekday`: `0` domingo … `6` sábado.
+- `capacity: 0` significa sin límite.
+- Si el prestador configura horarios, una reserva solo se acepta si la fecha cae en un día con horario activo y no está en fechas bloqueadas.
+- Si no configura horarios, se mantiene el comportamiento anterior y se acepta cualquier fecha futura.
+
+### Detalle público
+
+`GET /api/v1/providers/:id` devuelve perfil, foto, servicios, disponibilidad, reseñas y resumen de posicionamiento. Solo para prestadores con sello activo.
+
+### Medios
+
+- `POST /api/v1/media` — multipart con `file`, `entityType` (`PROVIDER_PHOTO`, `TOURIST_PHOTO`, `SERVICE_PHOTO`, `PROVIDER_PRICE_LIST`, `COMPLAINT_EVIDENCE`, `BOOKING_RECEIPT`) y `entityId` para servicios, quejas o reservas.
+- `GET /api/v1/media/:id` — público para fotos y listas de precios; para evidencia de queja o comprobante de reserva requiere token de participante autorizado o administración/auditoría.
+- `DELETE /api/v1/media/:id` — propietario o admin.
+
+Formatos: JPG, PNG, WEBP o AVIF. Máximo 5 MB.
+
+> Las imágenes se guardan en `uploads/` y se sirven por `/api/v1/media/:id`. En Render el disco es efímero: para producción usa un disco persistente o almacenamiento externo. `MEDIA_ROOT` permite cambiar la carpeta.
 
 ### Onboarding asistido
 
@@ -446,6 +852,8 @@ Solo aparecen prestadores con sello activo. Cada resultado incluye `tier` y
       "reviewCount": 12,
       "formalizationStatus": "NOT_FORMALIZED",
       "completedBookings": 15,
+      "photoUrl": "/api/v1/media/5f0c...",
+      "experienceYears": 7,
       "tier": { "code": "CONFIABLE", "name": "Confiable", "position": 2 }
     }
   ],
@@ -487,7 +895,31 @@ Solo el turista y el prestador de esa conversación pueden leer o escribir.
 - La fecha no puede ser pasada.
 - `peopleCount` entre 1 y 50.
 - El prestador debe tener sello activo.
-- `amountCop` es opcional; si falta, se calcula con precio de referencia × personas.
+- `amountCop` es opcional; si falta, se calcula con precio de referencia × personas. Es el **monto cotizado**.
+- La reserva devuelve `amountCop` (cotizado), `finalAmountCop`, `amountConfirmedAt` y `receiptUrl`.
+
+### Monto final
+
+El prestador puede definir el monto final antes de completar:
+
+```http
+PATCH /api/v1/bookings/:id/final-amount
+```
+
+```json
+{ "finalAmountCop": 20000 }
+```
+
+- Si el monto final es igual al cotizado, no requiere confirmación extra.
+- Si es distinto, el turista debe confirmarlo:
+
+```http
+POST /api/v1/bookings/:id/confirm-amount
+```
+
+- El prestador no puede completar una reserva con monto distinto sin esa confirmación.
+- La comisión se calcula sobre el monto final.
+- El comprobante se sube con `POST /api/v1/media` usando `entityType=BOOKING_RECEIPT` y `entityId=<bookingId>`; es privado para turista, prestador y administración.
 
 ### Estados
 
@@ -526,18 +958,36 @@ Solo el turista y el prestador de esa conversación pueden leer o escribir.
 
 ### Queja
 
-`POST /api/v1/complaints` — `TOURIST`.
+`POST /api/v1/complaints` — `TOURIST` o `HOST`.
 
 ```json
 {
   "shortCode": "ABC123",
+  "category": "PRICE_ABUSE",
+  "severity": "HIGH",
   "description": "Descripción concreta de lo que pasó"
 }
 ```
 
-- Mínimo 10 caracteres.
-- El anfitrión la revisa en `/hosts/me/complaints`.
-- No se promete sanción ni reembolso.
+Categorías:
+
+`PRICE_ABUSE`, `HARASSMENT`, `MISLEADING_ADVERTISING`, `SAFETY_INSURANCE`,
+`FREE_SAMPLE_TRAP`, `PAYMENT_DEVICE_TAMPERING`, `DOCUMENT_RETENTION`,
+`NO_VISIBLE_PRICE`, `UNFULFILLED_PACKAGE`, `OTHER`.
+
+Severidad: `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`. Si no se envía, se asigna una
+severidad inicial según la categoría.
+
+- `description` mínimo 10 caracteres.
+- Evidencia: `POST /api/v1/media` con `entityType=COMPLAINT_EVIDENCE` y
+  `entityId=<complaintId>`. La evidencia es privada: solo la ven el turista que la
+  subió, el anfitrión del prestador, el prestador y administración/auditoría.
+- El anfitrión filtra por `status`, `category`, `severity` y `providerId`.
+- El admin filtra igual en `/admin/complaints`.
+- El detalle de la queja incluye `evidence`.
+- Las banderas de riesgo son internas: `/hosts/me/providers/:providerId/risk-flags`
+  y `/admin/risk-flags`.
+- No se promete sanción ni reembolso. Una queja no suspende automáticamente.
 
 ---
 

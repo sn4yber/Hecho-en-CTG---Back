@@ -11,6 +11,12 @@ export interface ProviderService {
   description: string | null;
   priceCop: number;
   unit: string;
+  priceIncludes: string | null;
+  priceExcludes: string | null;
+  durationMinutes: number | null;
+  priceNotes: string | null;
+  photoMediaId: string | null;
+  photoUrl: string | null;
   active: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -23,6 +29,14 @@ const serviceColumns = `
   description,
   price_cop::float8 AS "priceCop",
   unit,
+  price_includes AS "priceIncludes",
+  price_excludes AS "priceExcludes",
+  duration_minutes AS "durationMinutes",
+  price_notes AS "priceNotes",
+  photo_media_id AS "photoMediaId",
+  CASE WHEN photo_media_id IS NOT NULL
+       THEN '/api/v1/media/' || photo_media_id::text
+  END AS "photoUrl",
   active,
   created_at AS "createdAt",
   updated_at AS "updatedAt"
@@ -66,14 +80,19 @@ export async function createProviderService(
     description: string | null;
     priceCop: number;
     unit: string;
+    priceIncludes: string | null;
+    priceExcludes: string | null;
+    durationMinutes: number | null;
+    priceNotes: string | null;
     active: boolean;
   },
 ): Promise<ProviderService> {
   const result = await client.query<ProviderService>(
     `INSERT INTO provider_services (
-       provider_id, name, description, price_cop, unit, active
+       provider_id, name, description, price_cop, unit,
+       price_includes, price_excludes, duration_minutes, price_notes, active
      )
-     VALUES ($1, $2, $3, $4, $5, $6)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      RETURNING ${serviceColumns}`,
     [
       input.providerId,
@@ -81,6 +100,10 @@ export async function createProviderService(
       input.description,
       input.priceCop,
       input.unit,
+      input.priceIncludes,
+      input.priceExcludes,
+      input.durationMinutes,
+      input.priceNotes,
       input.active,
     ],
   );
@@ -123,6 +146,10 @@ export async function updateProviderService(
     description?: string | null;
     priceCop?: number;
     unit?: string;
+    priceIncludes?: string | null;
+    priceExcludes?: string | null;
+    durationMinutes?: number | null;
+    priceNotes?: string | null;
     active?: boolean;
   },
 ): Promise<ProviderService> {
@@ -138,6 +165,18 @@ export async function updateProviderService(
   if (input.description !== undefined) push("description", input.description);
   if (input.priceCop !== undefined) push("price_cop", input.priceCop);
   if (input.unit !== undefined) push("unit", input.unit);
+  if (input.priceIncludes !== undefined) {
+    push("price_includes", input.priceIncludes);
+  }
+  if (input.priceExcludes !== undefined) {
+    push("price_excludes", input.priceExcludes);
+  }
+  if (input.durationMinutes !== undefined) {
+    push("duration_minutes", input.durationMinutes);
+  }
+  if (input.priceNotes !== undefined) {
+    push("price_notes", input.priceNotes);
+  }
   if (input.active !== undefined) push("active", input.active);
 
   if (assignments.length === 0) {

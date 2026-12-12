@@ -3,9 +3,9 @@ import "server-only";
 import { HttpError } from "@/server/http/errors";
 import {
   listHostAlerts,
-  listHostComplaints,
   listHostProviders,
 } from "@/server/repositories/hostRepository";
+import { listHostComplaints } from "@/server/repositories/complaintRepository";
 import { getHostByUserId } from "@/server/repositories/providerRepository";
 import type {
   HostAlertQueryInput,

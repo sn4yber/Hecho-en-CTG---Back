@@ -5,16 +5,43 @@ import { HttpError } from "@/server/http/errors";
 import type { AuthUser } from "@/server/repositories/authRepository";
 import {
   findSealForComplaint,
+  getComplaintDetail,
+  getHostProviderRiskFlags,
+  getProviderRiskFlags,
   insertComplaint,
+  listAdminComplaints,
+  listRiskFlags,
   lockComplaintForHost,
   resolveComplaint,
 } from "@/server/repositories/complaintRepository";
 import { getHostByUserId } from "@/server/repositories/providerRepository";
 import { getTouristByUserId } from "@/server/repositories/reviewRepository";
 import type {
+  ComplaintCategory,
+  ComplaintQueryInput,
+  ComplaintSeverity,
   CreateComplaintInput,
   ResolveComplaintInput,
+  RiskFlagsQueryInput,
 } from "@/shared/schemas/complaints";
+
+const highCategories: ComplaintCategory[] = [
+  "PRICE_ABUSE",
+  "HARASSMENT",
+  "SAFETY_INSURANCE",
+  "PAYMENT_DEVICE_TAMPERING",
+  "DOCUMENT_RETENTION",
+];
+
+function defaultSeverity(category: ComplaintCategory): ComplaintSeverity {
+  if (category === "SAFETY_INSURANCE" || category === "HARASSMENT") {
+    return "CRITICAL";
+  }
+  if (highCategories.includes(category)) {
+    return "HIGH";
+  }
+  return "MEDIUM";
+}
 
 export async function createComplaint(
   user: AuthUser,
@@ -61,6 +88,8 @@ export async function createComplaint(
       sealId: seal.id,
       touristId,
       description: input.description,
+      category: input.category,
+      severity: input.severity ?? defaultSeverity(input.category),
     });
   });
 
@@ -102,4 +131,61 @@ export async function resolveComplaintAsHost(
       resolutionNote: input.resolutionNote ?? null,
     });
   });
+}
+
+export async function getHostComplaintDetail(
+  userId: string,
+  complaintId: string,
+) {
+  const host = await getHostByUserId(userId);
+  if (!host) {
+    throw new HttpError(404, "Perfil de anfitrión no encontrado");
+  }
+
+  const complaint = await getComplaintDetail(complaintId, host.id);
+  if (!complaint) {
+    throw new HttpError(404, "Queja no encontrada");
+  }
+
+  return complaint;
+}
+
+export async function getAdminComplaints(query: ComplaintQueryInput) {
+  return listAdminComplaints(query);
+}
+
+export async function getAdminComplaintDetail(complaintId: string) {
+  const complaint = await getComplaintDetail(complaintId);
+  if (!complaint) {
+    throw new HttpError(404, "Queja no encontrada");
+  }
+
+  return complaint;
+}
+
+export async function getHostProviderRisk(userId: string, providerId: string) {
+  const host = await getHostByUserId(userId);
+  if (!host) {
+    throw new HttpError(404, "Perfil de anfitrión no encontrado");
+  }
+
+  const risk = await getHostProviderRiskFlags(host.id, providerId);
+  if (!risk) {
+    throw new HttpError(404, "Prestador no encontrado");
+  }
+
+  return risk;
+}
+
+export async function getAdminProviderRisk(providerId: string) {
+  const risk = await getProviderRiskFlags(providerId);
+  if (!risk) {
+    throw new HttpError(404, "Prestador no encontrado");
+  }
+
+  return risk;
+}
+
+export async function getAdminRiskFlags(query: RiskFlagsQueryInput) {
+  return listRiskFlags(query);
 }

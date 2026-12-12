@@ -58,6 +58,16 @@ Todas las respuestas de error usan el mismo sobre:
 | `GET` | `/api/v1/admin/tourists` | Bearer | ADMIN/AUDITOR | Listar turistas para trazabilidad |
 | `GET` | `/api/v1/admin/tourists/:id` | Bearer | ADMIN/AUDITOR | Detalle de trazabilidad del turista |
 | `GET` | `/api/v1/providers` | No | — | Buscar prestadores con sello activo (`sort`, `formalization`) |
+| `GET` | `/api/v1/providers/:id` | No | — | Detalle público: perfil, foto, servicios, disponibilidad y reseñas |
+| `GET` | `/api/v1/providers/:id/availability` | No | — | Horarios y fechas bloqueadas |
+| `GET` | `/api/v1/providers/:id/services` | No | — | Servicios públicos activos |
+| `POST` | `/api/v1/media` | Bearer | TOURIST/PROVIDER | Subir foto de perfil o servicio |
+| `GET` | `/api/v1/media/:id` | No | — | Servir una foto pública |
+| `DELETE` | `/api/v1/media/:id` | Bearer | propietario/admin | Borrar una foto |
+| `GET/POST` | `/api/v1/providers/me/availability` | Bearer | PROVIDER | Horarios semanales |
+| `PATCH/DELETE` | `/api/v1/providers/me/availability/:id` | Bearer | PROVIDER | Editar/borrar horario |
+| `POST` | `/api/v1/providers/me/blackout-dates` | Bearer | PROVIDER | Bloquear una fecha |
+| `DELETE` | `/api/v1/providers/me/blackout-dates/:id` | Bearer | PROVIDER | Liberar una fecha |
 | `GET` | `/api/v1/providers/me/positioning` | Bearer | PROVIDER | Score, escalón, próxima meta y criterios |
 | `GET` | `/api/v1/providers/me/metrics` | Bearer | PROVIDER | Ventas, ingresos, rating, conversión |
 | `GET` | `/api/v1/providers/me/earnings` | Bearer | PROVIDER | Bruto, comisión y neto |
@@ -78,8 +88,14 @@ Todas las respuestas de error usan el mismo sobre:
 | `GET` | `/api/v1/hosts/me/providers` | Bearer | HOST | Panel de prestadores del anfitrión |
 | `GET` | `/api/v1/hosts/me/alerts` | Bearer | HOST | Alertas de calificación |
 | `GET` | `/api/v1/hosts/me/complaints` | Bearer | HOST | Quejas de sus prestadores |
-| `POST` | `/api/v1/complaints` | Bearer | TOURIST/HOST | Crear queja |
+| `GET` | `/api/v1/hosts/me/complaints/:id` | Bearer | HOST | Detalle con evidencia |
+| `POST` | `/api/v1/complaints` | Bearer | TOURIST/HOST | Crear queja categorizada |
 | `PATCH` | `/api/v1/hosts/me/complaints/:id` | Bearer | HOST | Resolver queja |
+| `GET` | `/api/v1/hosts/me/providers/:providerId/risk-flags` | Bearer | HOST | Banderas internas del prestador |
+| `GET` | `/api/v1/admin/complaints` | Bearer | ADMIN/AUDITOR | Quejas globales |
+| `GET` | `/api/v1/admin/complaints/:id` | Bearer | ADMIN/AUDITOR | Detalle global con evidencia |
+| `GET` | `/api/v1/admin/providers/:providerId/risk-flags` | Bearer | ADMIN/AUDITOR | Banderas internas |
+| `GET` | `/api/v1/admin/risk-flags` | Bearer | ADMIN/AUDITOR | Listado de riesgo |
 | `GET` | `/api/v1/formalization/steps` | No | — | Pasos de formalización |
 | `GET` | `/api/v1/providers/me/formalization` | Bearer | PROVIDER | Progreso de formalización |
 | `PATCH` | `/api/v1/providers/me/formalization/:stepId` | Bearer | PROVIDER | Actualizar paso |
@@ -94,6 +110,8 @@ Todas las respuestas de error usan el mismo sobre:
 | `GET` | `/api/v1/providers/me/bookings` | Bearer | PROVIDER | Reservas del prestador |
 | `PATCH` | `/api/v1/bookings/:id/status` | Bearer | TOURIST/PROVIDER | Cambiar estado de reserva |
 | `POST` | `/api/v1/bookings/:id/confirm` | Bearer | TOURIST | Confirmar realización de la reserva |
+| `PATCH` | `/api/v1/bookings/:id/final-amount` | Bearer | PROVIDER | Definir monto final |
+| `POST` | `/api/v1/bookings/:id/confirm-amount` | Bearer | TOURIST | Confirmar monto final |
 | `POST` | `/api/v1/conversations` | Bearer | TOURIST | Abrir conversación con un prestador |
 | `GET` | `/api/v1/conversations/me` | Bearer | TOURIST | Conversaciones del turista |
 | `GET` | `/api/v1/conversations/:id/messages` | Bearer | TOURIST/PROVIDER | Mensajes de una conversación |
@@ -1262,6 +1280,111 @@ expone el correo ni el id del turista.
 
 ---
 
+## Quejas y banderas de riesgo
+
+### `POST /api/v1/complaints`
+
+Requiere `TOURIST` o `HOST`.
+
+```json
+{
+  "shortCode": "86BC92",
+  "category": "PRICE_ABUSE",
+  "severity": "HIGH",
+  "description": "Me cobraron más de lo acordado"
+}
+```
+
+Categorías: `PRICE_ABUSE`, `HARASSMENT`, `MISLEADING_ADVERTISING`,
+`SAFETY_INSURANCE`, `FREE_SAMPLE_TRAP`, `PAYMENT_DEVICE_TAMPERING`,
+`DOCUMENT_RETENTION`, `NO_VISIBLE_PRICE`, `UNFULFILLED_PACKAGE`, `OTHER`.
+
+Severidad: `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`. Si no se envía, se calcula una
+severidad inicial según la categoría.
+
+- La descripción debe tener mínimo 10 caracteres.
+- La evidencia se sube como media con `entityType=COMPLAINT_EVIDENCE` y
+  `entityId=<complaintId>`.
+- La evidencia es privada.
+
+### Filtros y detalle
+
+- `GET /api/v1/hosts/me/complaints?status=&category=&severity=&providerId=`
+- `GET /api/v1/hosts/me/complaints/:id`
+- `GET /api/v1/admin/complaints?status=&category=&severity=&providerId=`
+- `GET /api/v1/admin/complaints/:id`
+
+El detalle incluye `evidence` con `url`, `mimeType` y `createdAt`.
+
+### Banderas internas
+
+- `GET /api/v1/hosts/me/providers/:providerId/risk-flags`
+- `GET /api/v1/admin/providers/:providerId/risk-flags`
+- `GET /api/v1/admin/risk-flags?riskLevel=HIGH|MEDIUM|CRITICAL|LOW`
+
+Devuelve conteos por categoría, severidad, reincidencia en 180 días y un
+`riskLevel` operativo. **No se expone en la búsqueda pública** y no suspende
+automáticamente a nadie.
+
+---
+
+## Medios y disponibilidad
+
+### `POST /api/v1/media`
+
+Requiere `TOURIST`, `PROVIDER` o `HOST`. Multipart:
+
+- `file`: imagen JPG, PNG, WEBP o AVIF (máximo 5 MB).
+- `entityType`: `PROVIDER_PHOTO`, `TOURIST_PHOTO`, `SERVICE_PHOTO`,
+  `PROVIDER_PRICE_LIST`, `COMPLAINT_EVIDENCE` o `BOOKING_RECEIPT`.
+- `entityId`: obligatorio para `SERVICE_PHOTO`, `COMPLAINT_EVIDENCE` y
+  `BOOKING_RECEIPT`.
+
+Devuelve el registro de media con `url` (`/api/v1/media/:id`). La foto y la lista de
+precios son públicas; la evidencia de queja y el comprobante de reserva son privados.
+
+### `GET /api/v1/media/:id`
+
+Público para fotos. Para evidencia de queja requiere token de turista/anfitrión/
+prestador autorizado o administración/auditoría. Devuelve el archivo con su
+`Content-Type`.
+
+### `DELETE /api/v1/media/:id`
+
+Propietario o administrador. Limpia la referencia en el perfil/servicio y borra el
+archivo.
+
+### Disponibilidad del prestador
+
+- `GET/POST /api/v1/providers/me/availability`
+- `PATCH/DELETE /api/v1/providers/me/availability/:id`
+- `POST /api/v1/providers/me/blackout-dates`
+- `DELETE /api/v1/providers/me/blackout-dates/:id`
+- `GET /api/v1/providers/:id/availability` — público.
+
+```json
+{
+  "weekday": 6,
+  "startTime": "09:00",
+  "endTime": "17:00",
+  "capacity": 10,
+  "active": true
+}
+```
+
+- `weekday`: `0` domingo … `6` sábado.
+- `capacity: 0` significa sin límite.
+- Si hay horarios configurados, la reserva exige que la fecha caiga en un día con
+  horario activo y que no esté en fechas bloqueadas.
+- Si no hay horarios configurados, se acepta cualquier fecha futura.
+
+### Detalle público
+
+`GET /api/v1/providers/:id` devuelve perfil, foto, servicios, disponibilidad, reseñas y
+resumen de posicionamiento. Solo para prestadores con sello `ACTIVE`.
+
+---
+
 ## Reservas
 
 ### `POST /api/v1/bookings`
@@ -1292,6 +1415,10 @@ Requiere rol `TOURIST`. Crea una solicitud de reserva para un prestador con sell
   "requestedFor": "2026-12-13",
   "peopleCount": 2,
   "status": "REQUESTED",
+  "amountCop": 16000,
+  "finalAmountCop": null,
+  "amountConfirmedAt": null,
+  "receiptUrl": null,
   "requestedAt": "2026-12-12T00:40:00.000Z",
   "respondedAt": null,
   "touristConfirmedAt": null,
@@ -1320,6 +1447,28 @@ Requiere `TOURIST` o `PROVIDER` propietario.
 
 Requiere rol `TOURIST` propietario. Marca `tourist_confirmed_at`. Es obligatorio antes
 de que el prestador pueda completar.
+
+### `PATCH /api/v1/bookings/:id/final-amount`
+
+Requiere `PROVIDER` propietario y reserva `CONFIRMED`.
+
+```json
+{ "finalAmountCop": 20000 }
+```
+
+- Si el monto final es igual al cotizado, no requiere confirmación adicional.
+- Si es distinto, el turista debe confirmarlo con `POST /confirm-amount`.
+- El prestador no puede completar una reserva con monto distinto sin esa confirmación.
+- La comisión se calcula sobre el monto final.
+
+### `POST /api/v1/bookings/:id/confirm-amount`
+
+Requiere `TOURIST` propietario. Marca `amount_confirmed_at`.
+
+### Comprobante
+
+`POST /api/v1/media` con `entityType=BOOKING_RECEIPT` y `entityId=<bookingId>`.
+Es privado para turista, prestador y administración; la reserva devuelve `receiptUrl`.
 
 ### `GET /api/v1/bookings/me` / `GET /api/v1/providers/me/bookings`
 

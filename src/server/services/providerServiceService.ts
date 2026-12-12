@@ -62,6 +62,10 @@ export async function createMyService(
         description: input.description ?? null,
         priceCop: input.priceCop,
         unit: input.unit,
+        priceIncludes: input.priceIncludes ?? null,
+        priceExcludes: input.priceExcludes ?? null,
+        durationMinutes: input.durationMinutes ?? null,
+        priceNotes: input.priceNotes ?? null,
         active: input.active,
       });
     });
@@ -94,6 +98,10 @@ export async function updateMyService(
         description: input.description,
         priceCop: input.priceCop,
         unit: input.unit,
+        priceIncludes: input.priceIncludes,
+        priceExcludes: input.priceExcludes,
+        durationMinutes: input.durationMinutes,
+        priceNotes: input.priceNotes,
         active: input.active,
       });
     });

@@ -18,6 +18,10 @@ export interface BookingRecord {
   requestedFor: string;
   peopleCount: number;
   amountCop: number | null;
+  finalAmountCop: number | null;
+  amountConfirmedAt: Date | null;
+  receiptMediaId: string | null;
+  receiptUrl: string | null;
   status: BookingStatus;
   requestedAt: Date;
   respondedAt: Date | null;
@@ -41,6 +45,9 @@ export interface LockedBooking {
   providerId: string;
   providerUserId: string;
   status: BookingStatus;
+  amountCop: number | null;
+  finalAmountCop: number | null;
+  amountConfirmedAt: Date | null;
   touristConfirmedAt: Date | null;
   hasActiveSeal: boolean;
 }
@@ -52,6 +59,13 @@ export interface BookingProvider {
   hasActiveSeal: boolean;
   referencePrice: number | null;
   referencePriceUnit: string | null;
+}
+
+export interface BookingAccess {
+  bookingId: string;
+  touristUserId: string;
+  providerUserId: string;
+  providerId: string;
 }
 
 export async function getProviderForBooking(
@@ -77,6 +91,24 @@ export async function getProviderForBooking(
   return result.rows[0] ?? null;
 }
 
+export async function getBookingAccess(
+  bookingId: string,
+): Promise<BookingAccess | null> {
+  const result = await getDbPool().query<BookingAccess>(
+    `SELECT b.id AS "bookingId",
+            t.user_id AS "touristUserId",
+            p.user_id AS "providerUserId",
+            p.id AS "providerId"
+       FROM bookings b
+       JOIN tourists t ON t.id = b.tourist_id
+       JOIN providers p ON p.id = b.provider_id
+      WHERE b.id = $1`,
+    [bookingId],
+  );
+
+  return result.rows[0] ?? null;
+}
+
 export async function createBooking(
   client: PoolClient,
   input: {
@@ -96,6 +128,12 @@ export async function createBooking(
                to_char(requested_for, 'YYYY-MM-DD') AS "requestedFor",
                people_count AS "peopleCount",
                amount_cop::float8 AS "amountCop",
+               final_amount_cop::float8 AS "finalAmountCop",
+               amount_confirmed_at AS "amountConfirmedAt",
+               receipt_media_id AS "receiptMediaId",
+               CASE WHEN receipt_media_id IS NOT NULL
+                    THEN '/api/v1/media/' || receipt_media_id::text
+               END AS "receiptUrl",
                status,
                requested_at AS "requestedAt",
                responded_at AS "respondedAt",
@@ -127,6 +165,12 @@ export async function listTouristBookings(
             to_char(b.requested_for, 'YYYY-MM-DD') AS "requestedFor",
             b.people_count AS "peopleCount",
             b.amount_cop::float8 AS "amountCop",
+            b.final_amount_cop::float8 AS "finalAmountCop",
+            b.amount_confirmed_at AS "amountConfirmedAt",
+            b.receipt_media_id AS "receiptMediaId",
+            CASE WHEN b.receipt_media_id IS NOT NULL
+                 THEN '/api/v1/media/' || b.receipt_media_id::text
+            END AS "receiptUrl",
             b.status,
             b.requested_at AS "requestedAt",
             b.responded_at AS "respondedAt",
@@ -155,6 +199,10 @@ export async function listTouristBookings(
       requestedFor: row.requestedFor,
       peopleCount: row.peopleCount,
       amountCop: row.amountCop,
+      finalAmountCop: row.finalAmountCop,
+      amountConfirmedAt: row.amountConfirmedAt,
+      receiptMediaId: row.receiptMediaId,
+      receiptUrl: row.receiptUrl,
       status: row.status,
       requestedAt: row.requestedAt,
       respondedAt: row.respondedAt,
@@ -180,6 +228,12 @@ export async function listProviderBookings(
             to_char(b.requested_for, 'YYYY-MM-DD') AS "requestedFor",
             b.people_count AS "peopleCount",
             b.amount_cop::float8 AS "amountCop",
+            b.final_amount_cop::float8 AS "finalAmountCop",
+            b.amount_confirmed_at AS "amountConfirmedAt",
+            b.receipt_media_id AS "receiptMediaId",
+            CASE WHEN b.receipt_media_id IS NOT NULL
+                 THEN '/api/v1/media/' || b.receipt_media_id::text
+            END AS "receiptUrl",
             b.status,
             b.requested_at AS "requestedAt",
             b.responded_at AS "respondedAt",
@@ -206,6 +260,10 @@ export async function listProviderBookings(
       requestedFor: row.requestedFor,
       peopleCount: row.peopleCount,
       amountCop: row.amountCop,
+      finalAmountCop: row.finalAmountCop,
+      amountConfirmedAt: row.amountConfirmedAt,
+      receiptMediaId: row.receiptMediaId,
+      receiptUrl: row.receiptUrl,
       status: row.status,
       requestedAt: row.requestedAt,
       respondedAt: row.respondedAt,
@@ -227,6 +285,9 @@ export async function lockBooking(
             b.provider_id AS "providerId",
             p.user_id AS "providerUserId",
             b.status,
+            b.amount_cop::float8 AS "amountCop",
+            b.final_amount_cop::float8 AS "finalAmountCop",
+            b.amount_confirmed_at AS "amountConfirmedAt",
             b.tourist_confirmed_at AS "touristConfirmedAt",
             EXISTS (
               SELECT 1 FROM seals s
@@ -252,6 +313,11 @@ export async function updateBookingStatus(
     `UPDATE bookings
         SET status = $2::booking_status,
             responded_at = now(),
+            final_amount_cop = CASE
+              WHEN $2::booking_status = 'COMPLETED'
+                THEN COALESCE(final_amount_cop, amount_cop)
+              ELSE final_amount_cop
+            END,
             completed_at = CASE WHEN $2::booking_status = 'COMPLETED' THEN now() ELSE completed_at END,
             cancelled_at = CASE WHEN $2::booking_status = 'CANCELLED' THEN now() ELSE cancelled_at END
       WHERE id = $1
@@ -261,6 +327,12 @@ export async function updateBookingStatus(
                 to_char(requested_for, 'YYYY-MM-DD') AS "requestedFor",
                 people_count AS "peopleCount",
                 amount_cop::float8 AS "amountCop",
+               final_amount_cop::float8 AS "finalAmountCop",
+               amount_confirmed_at AS "amountConfirmedAt",
+               receipt_media_id AS "receiptMediaId",
+               CASE WHEN receipt_media_id IS NOT NULL
+                    THEN '/api/v1/media/' || receipt_media_id::text
+               END AS "receiptUrl",
                 status,
                 requested_at AS "requestedAt",
                 responded_at AS "respondedAt",
@@ -268,6 +340,75 @@ export async function updateBookingStatus(
                 completed_at AS "completedAt",
                 cancelled_at AS "cancelledAt"`,
     [bookingId, status],
+  );
+
+  return result.rows[0];
+}
+
+export async function setBookingFinalAmount(
+  client: PoolClient,
+  bookingId: string,
+  finalAmountCop: number,
+): Promise<BookingRecord> {
+  const result = await client.query<BookingRecord>(
+    `UPDATE bookings
+        SET final_amount_cop = $2,
+            amount_confirmed_at = CASE
+              WHEN $2::numeric = amount_cop THEN now()
+              ELSE NULL
+            END
+      WHERE id = $1
+      RETURNING id,
+                tourist_id AS "touristId",
+                provider_id AS "providerId",
+                to_char(requested_for, 'YYYY-MM-DD') AS "requestedFor",
+                people_count AS "peopleCount",
+                amount_cop::float8 AS "amountCop",
+                final_amount_cop::float8 AS "finalAmountCop",
+                amount_confirmed_at AS "amountConfirmedAt",
+                receipt_media_id AS "receiptMediaId",
+                CASE WHEN receipt_media_id IS NOT NULL
+                     THEN '/api/v1/media/' || receipt_media_id::text
+                END AS "receiptUrl",
+                status,
+                requested_at AS "requestedAt",
+                responded_at AS "respondedAt",
+                tourist_confirmed_at AS "touristConfirmedAt",
+                completed_at AS "completedAt",
+                cancelled_at AS "cancelledAt"`,
+    [bookingId, finalAmountCop],
+  );
+
+  return result.rows[0];
+}
+
+export async function confirmBookingAmount(
+  client: PoolClient,
+  bookingId: string,
+): Promise<BookingRecord> {
+  const result = await client.query<BookingRecord>(
+    `UPDATE bookings
+        SET amount_confirmed_at = now()
+      WHERE id = $1
+      RETURNING id,
+                tourist_id AS "touristId",
+                provider_id AS "providerId",
+                to_char(requested_for, 'YYYY-MM-DD') AS "requestedFor",
+                people_count AS "peopleCount",
+                amount_cop::float8 AS "amountCop",
+                final_amount_cop::float8 AS "finalAmountCop",
+                amount_confirmed_at AS "amountConfirmedAt",
+                receipt_media_id AS "receiptMediaId",
+                CASE WHEN receipt_media_id IS NOT NULL
+                     THEN '/api/v1/media/' || receipt_media_id::text
+                END AS "receiptUrl",
+                status,
+                requested_at AS "requestedAt",
+                responded_at AS "respondedAt",
+                tourist_confirmed_at AS "touristConfirmedAt",
+                completed_at AS "completedAt",
+                cancelled_at AS "cancelledAt"`,
+    [bookingId],
   );
 
   return result.rows[0];
@@ -287,6 +428,12 @@ export async function confirmTouristCompletion(
                 to_char(requested_for, 'YYYY-MM-DD') AS "requestedFor",
                 people_count AS "peopleCount",
                 amount_cop::float8 AS "amountCop",
+               final_amount_cop::float8 AS "finalAmountCop",
+               amount_confirmed_at AS "amountConfirmedAt",
+               receipt_media_id AS "receiptMediaId",
+               CASE WHEN receipt_media_id IS NOT NULL
+                    THEN '/api/v1/media/' || receipt_media_id::text
+               END AS "receiptUrl",
                 status,
                 requested_at AS "requestedAt",
                 responded_at AS "respondedAt",

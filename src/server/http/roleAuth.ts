@@ -86,6 +86,20 @@ export async function requireAuthenticatedUser(request: Request): Promise<AuthUs
   return user;
 }
 
+/**
+ * Devuelve el usuario si hay un token válido; si no, null. Útil para recursos
+ * que son públicos pero que también pueden tener una versión privada.
+ */
+export async function getOptionalUser(request: Request): Promise<AuthUser | null> {
+  if (!request.headers.get("authorization")) return null;
+
+  try {
+    return await requireAuthenticatedUser(request);
+  } catch {
+    return null;
+  }
+}
+
 export async function requireRoles(
   request: Request,
   allowedRoles: readonly UserRole[],

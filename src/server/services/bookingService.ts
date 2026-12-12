@@ -4,12 +4,14 @@ import { setAuditActor, withTransaction } from "@/server/db";
 import { HttpError } from "@/server/http/errors";
 import type { AuthUser } from "@/server/repositories/authRepository";
 import {
+  confirmBookingAmount,
   confirmTouristCompletion,
   createBooking,
   getProviderForBooking,
   listProviderBookings,
   listTouristBookings,
   lockBooking,
+  setBookingFinalAmount,
   updateBookingStatus,
   type BookingStatus,
 } from "@/server/repositories/bookingRepository";
@@ -17,10 +19,12 @@ import { getProviderProfileByUserId } from "@/server/repositories/providerReposi
 import { getTouristByUserId } from "@/server/repositories/reviewRepository";
 import { awardEvent, reverseEvent } from "@/server/services/pointService";
 import { recordCommissionForBooking } from "@/server/services/commissionService";
+import { assertProviderAvailableForDate } from "@/server/services/availabilityService";
 import type {
   BookingListQueryInput,
   BookingStatusInput,
   CreateBookingInput,
+  FinalAmountInput,
 } from "@/shared/schemas/bookings";
 
 const transitions: Record<BookingStatus, BookingStatus[]> = {
@@ -60,6 +64,8 @@ export async function createBookingForTourist(
   if (!provider.hasActiveSeal) {
     throw new HttpError(409, "El prestador no tiene un sello activo");
   }
+
+  await assertProviderAvailableForDate(provider.id, input.requestedFor);
 
   const amountCop =
     input.amountCop ??
@@ -157,6 +163,27 @@ export async function changeBookingStatus(
       );
     }
 
+    if (input.status === "COMPLETED") {
+      if (booking.amountCop === null && booking.finalAmountCop === null) {
+        throw new HttpError(
+          400,
+          "La reserva necesita un monto cotizado o un monto final",
+        );
+      }
+
+      if (
+        booking.finalAmountCop !== null &&
+        booking.amountCop !== null &&
+        booking.finalAmountCop !== booking.amountCop &&
+        !booking.amountConfirmedAt
+      ) {
+        throw new HttpError(
+          409,
+          "El turista debe confirmar el monto final antes de completar",
+        );
+      }
+    }
+
     await setAuditActor(client, user.id, actorRole);
 
     const updated = await updateBookingStatus(client, booking.id, input.status);
@@ -193,8 +220,7 @@ export async function changeBookingStatus(
         actorUserId: user.id,
       });
 
-      await recordCommissionForBooking(client, updated);
-    }
+      await recordCommissionForBooking(client, updated);    }
 
     if (input.status === "CANCELLED" && booking.status === "CONFIRMED") {
       await reverseEvent(client, {
@@ -236,5 +262,66 @@ export async function confirmBookingCompletion(
     await setAuditActor(client, userId, "TOURIST");
 
     return confirmTouristCompletion(client, booking.id);
+  });
+}
+
+export async function setBookingFinalAmountForProvider(
+  userId: string,
+  bookingId: string,
+  input: FinalAmountInput,
+) {
+  const provider = await getProviderProfileByUserId(userId);
+  if (!provider) {
+    throw new HttpError(404, "Perfil de prestador no encontrado");
+  }
+
+  return withTransaction(async (client) => {
+    const booking = await lockBooking(client, bookingId);
+    if (!booking) {
+      throw new HttpError(404, "Reserva no encontrada");
+    }
+    if (booking.providerId !== provider.id) {
+      throw new HttpError(403, "No puedes modificar esa reserva");
+    }
+    if (booking.status !== "CONFIRMED") {
+      throw new HttpError(409, "La reserva debe estar confirmada");
+    }
+
+    await setAuditActor(client, userId, "PROVIDER");
+
+    return setBookingFinalAmount(client, bookingId, input.finalAmountCop);
+  });
+}
+
+export async function confirmBookingAmountAsTourist(
+  userId: string,
+  bookingId: string,
+) {
+  const tourist = await getTouristByUserId(userId);
+  if (!tourist) {
+    throw new HttpError(404, "Perfil de turista no encontrado");
+  }
+
+  return withTransaction(async (client) => {
+    const booking = await lockBooking(client, bookingId);
+    if (!booking) {
+      throw new HttpError(404, "Reserva no encontrada");
+    }
+    if (booking.touristId !== tourist.id) {
+      throw new HttpError(403, "No puedes confirmar esa reserva");
+    }
+    if (booking.status !== "CONFIRMED") {
+      throw new HttpError(409, "La reserva debe estar confirmada");
+    }
+    if (booking.finalAmountCop === null) {
+      throw new HttpError(409, "El prestador aún no ha definido el monto final");
+    }
+    if (booking.amountConfirmedAt) {
+      return confirmBookingAmount(client, booking.id);
+    }
+
+    await setAuditActor(client, userId, "TOURIST");
+
+    return confirmBookingAmount(client, booking.id);
   });
 }

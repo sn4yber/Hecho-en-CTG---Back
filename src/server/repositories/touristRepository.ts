@@ -18,6 +18,8 @@ export interface TouristProfile {
   country: string | null;
   countryCode: string | null;
   preferredLanguage: string;
+  photoMediaId: string | null;
+  photoUrl: string | null;
   documentType: TouristDocumentType | null;
   documentNumber: string | null;
   birthDate: string | null;
@@ -65,6 +67,10 @@ const touristSelect = `
          country,
          country_code AS "countryCode",
          preferred_language AS "preferredLanguage",
+         photo_media_id AS "photoMediaId",
+         CASE WHEN photo_media_id IS NOT NULL
+              THEN '/api/v1/media/' || photo_media_id::text
+         END AS "photoUrl",
          document_type AS "documentType",
          document_number AS "documentNumber",
          birth_date::text AS "birthDate",
@@ -182,6 +188,10 @@ export async function updateTouristProfile(
                 country,
                 country_code AS "countryCode",
                 preferred_language AS "preferredLanguage",
+                photo_media_id AS "photoMediaId",
+                CASE WHEN photo_media_id IS NOT NULL
+                     THEN '/api/v1/media/' || photo_media_id::text
+                END AS "photoUrl",
                 document_type AS "documentType",
                 document_number AS "documentNumber",
                 birth_date::text AS "birthDate",

@@ -30,7 +30,8 @@ export async function recordCommissionForBooking(
   client: Parameters<typeof createCommissionEventIfAbsent>[0],
   booking: BookingRecord,
 ) {
-  if (booking.amountCop === null || booking.amountCop <= 0) {
+  const baseAmount = booking.finalAmountCop ?? booking.amountCop;
+  if (baseAmount === null || baseAmount <= 0) {
     return null;
   }
 
@@ -43,12 +44,12 @@ export async function recordCommissionForBooking(
     formalizationStatus === "FORMALIZED"
       ? rates.formalizedRatePercent
       : rates.baseRatePercent;
-  const commissionCop = Math.round(booking.amountCop * ratePercent) / 100;
+  const commissionCop = Math.round(baseAmount * ratePercent) / 100;
 
   return createCommissionEventIfAbsent(client, {
     bookingId: booking.id,
     providerId: booking.providerId,
-    amountCop: booking.amountCop,
+    amountCop: baseAmount,
     ratePercent,
     commissionCop,
   });
