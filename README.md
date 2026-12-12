@@ -13,6 +13,77 @@ El chatbot **Ctgbot** atiende solo a turistas. Todavía no está conectado a un 
 
 ---
 
+## Modelo de negocio
+
+### Qué somos
+
+**Yo Soy CTG / Sello Local** es infraestructura de confianza y formalización para el
+turismo local. Conecta turistas con prestadores informales, les da un sello de confianza
+y acompaña su formalización.
+
+Es un modelo **B2B2C**:
+
+- El turista usa la plataforma gratis.
+- El prestador paga una comisión baja solo cuando completa un servicio.
+- El anfitrión y los programas públicos o aliados pagan por la operación, la
+  trazabilidad y los resultados de formalización.
+
+No es un marketplace de comisión pura, ni un directorio genérico, ni una app de gastos.
+
+> **Nota:** quién paga y cómo se ejecuta cada ingreso son hipótesis de trabajo para
+> validar con el equipo y con los primeros anfitriones o programas. No están cerradas.
+
+### Problemas que resuelve
+
+| Problema | A quién afecta | Cómo lo resuelve |
+|---|---|---|
+| El prestador informal es invisible y no tiene señal de confianza | Prestador | Sello del anfitrión, QR, búsqueda pública, reseñas y escalón de confianza |
+| El turista no sabe a quién comprarle, cuánto pagar ni si es confiable | Turista | Ficha con sello, precio de referencia, reseñas, conversación directa y reserva sin prepago |
+| La formalización es costosa, dispersa y poco clara | Prestador | Ruta de pasos, RNT, bono con presupuesto y acompañamiento del anfitrión |
+| El anfitrión no tiene herramientas para gestionar a sus prestadores | Anfitrión | Panel, sellos, quejas, alertas, ranking y reportes |
+| Los programas públicos no pueden medir ni sostener la formalización | Programa/aliado | Embudo, trazabilidad, auditoría, presupuesto y reportes por barrio |
+| Las actividades no verificables no se pueden premiar | Prestador/plataforma | Puntos por eventos verificables, libro inmutable e idempotencia |
+| Falta trazabilidad de quién es el turista y qué pasó | Operación | Onboarding del turista, historial de reservas, conversaciones y auditoría |
+
+### Cómo lo resuelve el software
+
+- **Confianza:** sello activo, QR, búsqueda pública, reseñas, quejas y escalones.
+- **Contacto:** conversaciones turista-prestador dentro de la plataforma.
+- **Reserva:** solicitud, confirmación del prestador y confirmación del turista, sin pago
+  en línea.
+- **Progreso:** puntos por eventos verificables, capacitación progresiva y
+  posicionamiento.
+- **Formalización:** ruta CIIU → Cámara → RNT, verificación y bono con presupuesto.
+- **Gestión:** panel del anfitrión, alertas, quejas, ranking y reportes.
+- **Turista:** Ctgbot para buscar, conversar y reservar.
+- **Control:** roles, permisos, auditoría y separación de datos por usuario.
+
+### Quién paga
+
+| Actor | Qué paga | Rol en el negocio |
+|---|---|---|
+| Turista | Nada | Demanda y confianza |
+| Prestador | Comisión 5% base / 3% formalizado, solo al completar | Ingreso transaccional bajo |
+| Anfitrión | Licencia por operar la plataforma en su barrio o grupo | Ingreso recurrente principal |
+| Programa público o aliado | Contrato por cohorte, barrio o resultados de formalización | Ingreso principal de impacto |
+| Patrocinador | Capacitación, materiales, beneficios o visibilidad | Ingreso complementario |
+| Comprador de reportes | Datos agregados con consentimiento | Ingreso complementario |
+
+### Orden de prioridad del ingreso
+
+1. Licencia del anfitrión u operador turístico.
+2. Programa público o aliado para formalización y trazabilidad.
+3. Comisión transaccional.
+4. Patrocinios y beneficios.
+5. Reportes agregados.
+
+La comisión sola no sostiene la operación con tickets bajos. Por ejemplo, una venta de
+$8.000 deja $400 al 5%; se necesita mucho volumen para cubrir soporte, tecnología y
+acompañamiento. Por eso el ingreso principal debe ser la licencia y el programa, no la
+comisión.
+
+---
+
 ## Qué puede hacer cada rol
 
 | Rol | Uso |
