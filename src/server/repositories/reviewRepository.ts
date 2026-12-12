@@ -97,14 +97,20 @@ export async function insertReview(
   client: PoolClient,
   input: {
     sealId: string;
-    touristId: string;
+    touristId: string | null;
+    guestSessionId: string | null;
+    oneTimeCodeId: string | null;
+    chargedAsPublished: boolean;
     rating: number;
     comment: string | null;
   },
 ): Promise<InsertedReview> {
   const result = await client.query<InsertedReview>(
-    `INSERT INTO reviews (seal_id, tourist_id, rating, comment, channel)
-     VALUES ($1, $2, $3, $4, 'WEB'::review_channel)
+    `INSERT INTO reviews (
+       seal_id, tourist_id, guest_session_id, one_time_code_id,
+       charged_as_published, rating, comment, channel
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'WEB'::review_channel)
      RETURNING id,
                seal_id AS "sealId",
                rating,
@@ -112,7 +118,15 @@ export async function insertReview(
                channel::text AS channel,
                to_char(review_date, 'YYYY-MM-DD') AS "reviewDate",
                created_at AS "createdAt"`,
-    [input.sealId, input.touristId, input.rating, input.comment],
+    [
+      input.sealId,
+      input.touristId,
+      input.guestSessionId,
+      input.oneTimeCodeId,
+      input.chargedAsPublished,
+      input.rating,
+      input.comment,
+    ],
   );
 
   return result.rows[0];

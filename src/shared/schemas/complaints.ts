@@ -33,6 +33,14 @@ export const createComplaintSchema = z
     shortCode: shortCode.optional(),
     category: z.enum(complaintCategories),
     severity: z.enum(complaintSeverities).optional(),
+    oneTimeCode: z
+      .string()
+      .trim()
+      .min(4)
+      .max(12)
+      .regex(/^[A-Za-z0-9]+$/, "El código solo admite letras y números")
+      .optional(),
+    guestSessionId: z.string().trim().min(8).max(100).optional(),
     description: z.string().trim().min(10).max(2000),
   })
   .refine((data) => data.sealId !== undefined || data.shortCode !== undefined, {

@@ -8,17 +8,17 @@ const providerIdSchema = z.uuid();
 
 export async function GET(
   request: Request,
-  { params }: { params: Promise<{ providerId: string }> },
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     await requireRoles(request, ["ADMIN", "AUDITOR"]);
-    const { providerId } = await params;
+    const { id } = await params;
 
-    if (!providerIdSchema.safeParse(providerId).success) {
+    if (!providerIdSchema.safeParse(id).success) {
       throw new HttpError(400, "El id del prestador debe ser un UUID válido");
     }
 
-    return Response.json(await getAdminProviderRisk(providerId));
+    return Response.json(await getAdminProviderRisk(id));
   } catch (error) {
     return jsonError(error);
   }

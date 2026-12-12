@@ -14,6 +14,8 @@ beneficios, bono, capacitación, chat, recomendaciones, RNT y comisiones es:
 - `db/patches/2026-12-12-complaint-taxonomy.sql`
 - `db/patches/2026-12-12-price-transparency.sql`
 - `db/patches/2026-12-12-price-transparency-views.sql`
+- `db/patches/2026-12-12-platform-fee-one-time-codes.sql`
+- `db/patches/2026-12-12-levels-formalization.sql`
 - `db/patches/2026-12-11-auth-sessions.sql`
 - `db/patches/2026-12-11-audit-redact-password-hash.sql`
 
@@ -162,6 +164,16 @@ badge, pero **no otorga Mirador ni Gloria automáticos**.
 | `budget_movements` | Reserva/liberación/pago (inmutable) |
 | `formalization_grants` | Bono único de formalización |
 | `formalization_grant_events` | Historial de decisiones (inmutable) |
+
+### Tarifa de plataforma y códigos
+
+| Tabla | Propósito |
+|---|---|
+| `platform_fee_config` | Tarifa de reserva y participaciones |
+| `booking_fee_breakdown` | Desglose auditable por reserva |
+| `one_time_codes` | Códigos de un solo uso para calificar/reportar o walk-in |
+| `seal_appeals` | Apelaciones de pausa del sello |
+| `formalization_fund_ledger` | Libro inmutable del fondo de formalización |
 
 ### Comisiones
 

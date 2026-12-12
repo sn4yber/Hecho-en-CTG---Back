@@ -266,7 +266,17 @@ try {
   checkEq(booking.status, 201, "reserva con monto cotizado");
   const bookingId = booking.data.id;
   checkEq(booking.data.amountCop, 16000, "reserva guarda cotización");
+  checkEq(booking.data.platformFeeCop, 1600, "reserva cobra 10% de tarifa");
+  checkEq(booking.data.remainingAmountCop, 16000, "saldo en sitio es 100% del prestador");
   checkEq(booking.data.finalAmountCop, null, "monto final inicia vacío");
+
+  const payFee = await req(
+    "POST",
+    `/api/v1/bookings/${bookingId}/pay-fee`,
+    touristToken,
+  );
+  checkEq(payFee.status, 200, "turista paga tarifa de reserva");
+  checkEq(payFee.data.feeStatus, "FEE_PAID", "tarifa queda pagada");
 
   const confirm = await req(
     "PATCH",
@@ -319,14 +329,13 @@ try {
   checkEq(complete.data.finalAmountCop, 20000, "reserva conserva monto final");
 
   const commission = psql(
-    `SELECT amount_cop::text || '|' || commission_cop::text
-       FROM commission_events WHERE booking_id = '${bookingId}';`,
+    `SELECT count(*) FROM commission_events WHERE booking_id = '${bookingId}';`,
   );
-  checkEq(commission, "20000.00|1000.00", "comisión se calcula sobre monto final");
+  checkEq(commission, "0", "no se genera comisión al prestador");
 
   const earnings = await req("GET", "/api/v1/providers/me/earnings", providerToken);
   checkEq(earnings.data.grossCop, 20000, "earnings usa monto final");
-  checkEq(earnings.data.commissionCop, 1000, "earnings descuenta comisión final");
+  checkEq(earnings.data.commissionCop, 0, "earnings sin comisión al prestador");
 
   const receipt = await req(
     "POST",
@@ -366,6 +375,7 @@ try {
     amountCop: 16000,
   });
   const booking2Id = booking2.data.id;
+  await req("POST", `/api/v1/bookings/${booking2Id}/pay-fee`, touristToken);
   await req("PATCH", `/api/v1/bookings/${booking2Id}/status`, providerToken, {
     status: "CONFIRMED",
   });

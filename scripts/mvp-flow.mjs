@@ -445,6 +445,15 @@ try {
       `reserva ${index} ligada al turista`,
     );
     bookingIds.push(booking.data.id);
+    checkEq(booking.data.platformFeeCop > 0, true, `reserva ${index} genera tarifa`);
+    check(booking.data.oneTimeCode, `reserva ${index} genera código`);
+
+    const paid = await req(
+      "POST",
+      `/api/v1/bookings/${booking.data.id}/pay-fee`,
+      t1Token,
+    );
+    checkEq(paid.status, 200, `turista paga tarifa de reserva ${index}`);
 
     const confirmed = await req(
       "PATCH",

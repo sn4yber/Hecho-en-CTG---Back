@@ -5,11 +5,14 @@ import { HttpError } from "@/server/http/errors";
 import { categoryExists } from "@/server/repositories/authRepository";
 import {
   getHostByUserId,
+  getProviderPriceContext,
   getProviderProfileById,
   getProviderProfileByUserId,
+  evaluateProviderPriceReview,
   listPublicProviders,
   lockProvider,
   replaceReferencePrice,
+  setProviderPriceReview,
   updateProviderProfile,
   type ProviderProfile,
   type PublicProviderItem,
@@ -70,9 +73,25 @@ export async function searchProviders(
   return listPublicProviders(input);
 }
 
-export async function getPublicProviderDetail(providerId: string) {
-  const provider = await getProviderProfileById(providerId);
+export async function reviewProviderPrice(
+  adminUserId: string,
+  providerId: string,
+  approved: boolean,
+) {
+  return withTransaction(async (client) => {
+    await setAuditActor(client, adminUserId, "ADMIN");
+    await setProviderPriceReview(client, providerId, approved);
+    return getProviderProfileById(providerId);
+  });
+}
+
+export async function getPublicProviderDetail(providerId: string) {  const provider = await getProviderProfileById(providerId);
   if (!provider || provider.seal?.status !== "ACTIVE") {
+    throw new HttpError(404, "Prestador no encontrado");
+  }
+
+  const priceContext = await getProviderPriceContext(provider.id);
+  if (priceContext?.aboveThreshold && provider.priceUnderReview) {
     throw new HttpError(404, "Prestador no encontrado");
   }
 
@@ -91,6 +110,10 @@ export async function getPublicProviderDetail(providerId: string) {
       photoUrl: provider.photoUrl,
       priceListUrl: provider.priceListUrl,
       experienceYears: provider.experienceYears,
+      providerType: provider.providerType,
+      level: provider.level,
+      tipVoluntary: provider.tipVoluntary,
+      presentedBy: provider.host.name,
       neighborhood: provider.neighborhood,
       category: provider.category,
       seal: provider.seal,
@@ -108,6 +131,15 @@ export async function getPublicProviderDetail(providerId: string) {
       blackoutDates: availability.blackoutDates,
     },
     reviews,
+    zonePriceRange: priceContext
+      ? {
+          providerCount: priceContext.providerCount,
+          minCop: priceContext.minCop,
+          maxCop: priceContext.maxCop,
+          medianCop: priceContext.medianCop,
+          aboveThreshold: priceContext.aboveThreshold,
+        }
+      : null,
     positioning: positioning
       ? {
           tier: positioning.tier,
@@ -135,6 +167,9 @@ export async function proposeReferencePrice(
       unit: input.unit ?? defaultPriceUnit,
       proposedByUserId: userId,
       definedByHostId: null,
+    }).then(async (price) => {
+      await evaluateProviderPriceReview(client, provider.id);
+      return price;
     });
   });
 }
@@ -165,6 +200,9 @@ export async function defineReferencePrice(
       unit: input.unit ?? defaultPriceUnit,
       proposedByUserId: provider.userId,
       definedByHostId: host.id,
+    }).then(async (price) => {
+      await evaluateProviderPriceReview(client, provider.id);
+      return price;
     });
   });
 }

@@ -342,6 +342,178 @@ reservar y confirmar monto.
 
 ---
 
+## Cambios v1.3 — Sprint 1
+
+> Sin seeds todavía. Esta sección documenta el contrato nuevo para el frontend.
+
+### Modelo económico
+
+El prestador **no paga comisión**. El turista paga una tarifa de reserva a la
+plataforma y el resto lo paga en sitio al prestador.
+
+```text
+providerPriceCop = precio total del prestador
+platformFeeCop   = min(round(providerPriceCop × feeRate), maxFeeCapCop)
+remainingAmountCop = providerPriceCop
+```
+
+Por defecto: `feeRate = 0.10`, `maxFeeCapCop = 15000`.
+
+### `POST /api/v1/bookings`
+
+```json
+{
+  "providerId": "...",
+  "requestedFor": "2026-12-20",
+  "peopleCount": 2,
+  "providerPriceCop": 16000
+}
+```
+
+Respuesta:
+
+```json
+{
+  "id": "...",
+  "providerPriceCop": 16000,
+  "platformFeeCop": 1600,
+  "remainingAmountCop": 16000,
+  "feeStatus": "PENDING",
+  "oneTimeCode": "A1B2C3D4",
+  "feeBreakdown": {
+    "gatewayShareCop": 160,
+    "formalizationShareCop": 640,
+    "communityShareCop": 240,
+    "platformOpShareCop": 560
+  }
+}
+```
+
+### `POST /api/v1/bookings/:id/pay-fee`
+
+Simula el pago de la tarifa. Pasa `feeStatus` a `FEE_PAID`. El prestador no puede
+confirmar la reserva hasta que la tarifa esté pagada.
+
+### `POST /api/v1/providers/me/one-time-codes`
+
+Genera un código walk-in para cobrar en sitio. Devuelve `code`, `providerId`, `kind`
+y `status`.
+
+### `POST /api/v1/reviews`
+
+Acepta turista autenticado o anónimo con código.
+
+```json
+{
+  "shortCode": "ABC123",
+  "oneTimeCode": "A1B2C3D4",
+  "guestSessionId": "device-001",
+  "rating": 5,
+  "chargedAsPublished": true,
+  "comment": "Todo al precio publicado"
+}
+```
+
+- `chargedAsPublished` es obligatorio.
+- Si es `false`, se crea automáticamente un reporte `PRICE_ABUSE` y se devuelve
+  `priceReportCreated: true`.
+- El código se consume y no se puede reutilizar.
+- Sin cuenta se requiere `oneTimeCode` y `guestSessionId`.
+
+### `POST /api/v1/complaints`
+
+```json
+{
+  "shortCode": "ABC123",
+  "oneTimeCode": "A1B2C3D4",
+  "category": "PRICE_ABUSE",
+  "description": "Me cobraron más de lo publicado"
+}
+```
+
+- Con código válido: `verifiedPurchase: true`, `weight: HIGH`.
+- Sin código: `verifiedPurchase: false`, `weight: LOW`.
+- Un reporte de bajo peso **no puede pausar** un sello.
+
+### `POST /api/v1/providers/me/complaints/:id/reply`
+
+El prestador responde el reporte:
+
+```json
+{ "reply": "El precio publicado incluía el adicional." }
+```
+
+### Pausa y apelación
+
+- `PATCH /api/v1/admin/complaints/:id` confirma o desestima.
+- Dos reportes `UPHELD`, verificados y de códigos distintos pausan el sello.
+- El sello pausado deja de aparecer en la búsqueda pública.
+- `POST /api/v1/providers/me/seals/:id/appeal` registra apelación.
+- `PATCH /api/v1/admin/seals/:id/appeal-resolution` la resuelve.
+
+### Precio público
+
+`GET /api/v1/providers/:id` y `GET /api/v1/providers` incluyen:
+
+- `presentedBy`: nombre del enlace local.
+- `tipVoluntary`: propina voluntaria.
+- `providerType`: `STANDARD`, `VOZ_DEL_BARRIO`, `GUIDE`.
+- `level`: `RECONOCIDO`, `CAPACITADO`, `CONFIABLE`, `FORMALIZADO`.
+- `zonePriceRange`: mínimo, máximo, mediana y conteo de la zona/categoría.
+- `priceUnderReview`: si el precio supera 1.4× la mediana, el prestador no se muestra
+  hasta aprobación de admin.
+
+### Configuración de tarifa
+
+- `GET /api/v1/platform-fee-config` — público: `feeRate` y `maxFeeCapCop`.
+- `GET/PATCH /api/v1/admin/platform-fee-config` — admin/auditor.
+
+### Administración de precio
+
+- `PATCH /api/v1/admin/providers/:id/price-review` con `{ "approved": true }`.
+
+---
+
+## Cierre de brechas v1.3
+
+### Nivel del prestador
+
+- `GET /api/v1/providers/me/level` — nivel y requisitos.
+- `POST /api/v1/providers/me/confirm-active` — botón “Sigo activo”.
+- Niveles: `RECONOCIDO → CAPACITADO → CONFIABLE → FORMALIZADO`.
+- `CAPACITADO` al completar la capacitación y tener sello activo.
+- `CONFIABLE` a los 90 días, sin faltas confirmadas y con actividad confirmada.
+- `FORMALIZADO` cuando el RNT queda activo.
+- `VOZ_DEL_BARRIO` solo requiere los módulos 1 y 3.
+
+### Formalización
+
+- `POST /api/v1/providers/me/formalization/start`.
+- `GET /api/v1/providers/me/formalization/deadline`.
+- Estados: `NORMAL`, `INVITED_TO_FORMALIZE`, `GRACE_PERIOD`, `FROZEN`,
+  `PAUSED_FOR_FORMALIZATION`, `FORMALIZING`, `FORMALIZED`, `NOT_APPLICABLE`.
+- `VOZ_DEL_BARRIO` y `GUIDE` no usan la ruta estándar de plazos.
+
+### Fondo de formalización
+
+- `GET /api/v1/providers/me/formalization-fund`.
+- Cada servicio completado sin reportes confirmados abona la participación de
+  formalización del fee al saldo del prestador.
+- Libro inmutable `formalization_fund_ledger`.
+
+### Apelación de sello
+
+- `POST /api/v1/providers/me/seals/:id/appeal`.
+- `PATCH /api/v1/admin/seals/:id/appeal-resolution`.
+- Si se aprueba, el sello vuelve a `ACTIVE`.
+
+### Contexto del anfitrión
+
+- `POST /api/v1/hosts/me/complaints/:id/context`.
+- El anfitrión aporta contexto sin aprobar ni pausar el sello.
+
+---
+
 ## Convenciones
 
 - Formato: JSON con `Content-Type: application/json`.
@@ -400,6 +572,7 @@ reservar y confirmar monto.
 | `GET` | `/api/v1/bookings/me` | `TOURIST` |
 | `PATCH` | `/api/v1/bookings/:id/status` | `TOURIST`/`PROVIDER` propietario |
 | `POST` | `/api/v1/bookings/:id/confirm` | `TOURIST` propietario |
+| `POST` | `/api/v1/bookings/:id/pay-fee` | `TOURIST` propietario |
 | `POST` | `/api/v1/bookings/:id/confirm-amount` | `TOURIST` propietario |
 | `POST` | `/api/v1/reviews` | `TOURIST` |
 | `POST` | `/api/v1/complaints` | `TOURIST`/`HOST` |
@@ -438,6 +611,16 @@ reservar y confirmar monto.
 | `DELETE` | `/api/v1/media/:id` | propietario/admin |
 | `GET` | `/api/v1/providers/me/bookings` | `PROVIDER` |
 | `PATCH` | `/api/v1/bookings/:id/final-amount` | `PROVIDER` propietario |
+| `POST` | `/api/v1/providers/me/one-time-codes` | `PROVIDER` |
+| `POST` | `/api/v1/providers/me/complaints/:id/reply` | `PROVIDER` |
+| `GET` | `/api/v1/providers/me/level` | `PROVIDER` |
+| `POST` | `/api/v1/providers/me/confirm-active` | `PROVIDER` |
+| `GET` | `/api/v1/providers/me/formalization/deadline` | `PROVIDER` |
+| `POST` | `/api/v1/providers/me/formalization/start` | `PROVIDER` |
+| `GET` | `/api/v1/providers/me/formalization-fund` | `PROVIDER` |
+| `POST` | `/api/v1/providers/me/seals/:id/appeal` | `PROVIDER` |
+| `POST` | `/api/v1/hosts/me/complaints/:id/context` | `HOST` |
+| `PATCH` | `/api/v1/admin/seals/:id/appeal-resolution` | `ADMIN` |
 | `GET` | `/api/v1/providers/me/conversations` | `PROVIDER` |
 | `GET` | `/api/v1/providers/me/points` | `PROVIDER` |
 | `GET` | `/api/v1/providers/me/points/transactions` | `PROVIDER` |
@@ -479,9 +662,13 @@ reservar y confirmar monto.
 | Método | Ruta | Rol |
 |---|---|---|
 | `GET` | `/api/v1/admin/reports` | `ADMIN`/`AUDITOR` |
+| `GET` | `/api/v1/platform-fee-config` | público |
+| `GET/PATCH` | `/api/v1/admin/platform-fee-config` | `ADMIN`/`AUDITOR` / `ADMIN` |
+| `PATCH` | `/api/v1/admin/providers/:id/price-review` | `ADMIN` |
 | `GET` | `/api/v1/admin/audit` | `ADMIN`/`AUDITOR` |
 | `GET` | `/api/v1/admin/complaints` | `ADMIN`/`AUDITOR` |
 | `GET` | `/api/v1/admin/complaints/:id` | `ADMIN`/`AUDITOR` |
+| `PATCH` | `/api/v1/admin/complaints/:id` | `ADMIN` |
 | `GET` | `/api/v1/admin/providers/:providerId/risk-flags` | `ADMIN`/`AUDITOR` |
 | `GET` | `/api/v1/admin/risk-flags` | `ADMIN`/`AUDITOR` |
 | `GET` | `/api/v1/admin/tourists` | `ADMIN`/`AUDITOR` |

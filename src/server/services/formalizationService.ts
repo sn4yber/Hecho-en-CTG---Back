@@ -10,6 +10,7 @@ import {
   upsertFormalizationProgress,
 } from "@/server/repositories/formalizationRepository";
 import { getProviderProfileByUserId } from "@/server/repositories/providerRepository";
+import { touchFormalizationStep } from "@/server/repositories/providerLevelRepository";
 import { syncJourney } from "@/server/services/journeyService";
 import type { UpdateFormalizationInput } from "@/shared/schemas/formalization";
 
@@ -64,6 +65,7 @@ export async function updateMyFormalization(
       evidenceNote: input.evidenceNote ?? null,
     });
 
+    await touchFormalizationStep(client, providerId);
     await syncJourney(client, providerId, userId);
 
     return progress;

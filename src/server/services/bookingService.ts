@@ -11,6 +11,7 @@ import {
   listProviderBookings,
   listTouristBookings,
   lockBooking,
+  payBookingFee,
   setBookingFinalAmount,
   updateBookingStatus,
   type BookingStatus,
@@ -18,8 +19,21 @@ import {
 import { getProviderProfileByUserId } from "@/server/repositories/providerRepository";
 import { getTouristByUserId } from "@/server/repositories/reviewRepository";
 import { awardEvent, reverseEvent } from "@/server/services/pointService";
-import { recordCommissionForBooking } from "@/server/services/commissionService";
 import { assertProviderAvailableForDate } from "@/server/services/availabilityService";
+import {
+  calculatePlatformFee,
+  getPlatformFeeConfig,
+  saveFeeBreakdown,
+} from "@/server/services/platformFeeService";
+import {
+  createBookingCode,
+  findCodeForBooking,
+} from "@/server/services/oneTimeCodeService";
+import {
+  countUpheldComplaintsForProvider,
+  creditFormalizationFund,
+  getFormalizationShareForBooking,
+} from "@/server/repositories/providerLevelRepository";
 import type {
   BookingListQueryInput,
   BookingStatusInput,
@@ -67,26 +81,54 @@ export async function createBookingForTourist(
 
   await assertProviderAvailableForDate(provider.id, input.requestedFor);
 
-  const amountCop =
+  const providerPriceCop =
+    input.providerPriceCop ??
     input.amountCop ??
     (provider.referencePrice !== null &&
     (provider.referencePriceUnit ?? "por persona") === "por persona"
       ? Math.round(provider.referencePrice * input.peopleCount * 100) / 100
       : null);
 
+  if (providerPriceCop === null || providerPriceCop <= 0) {
+    throw new HttpError(400, "La reserva necesita un precio del prestador");
+  }
+
+  const feeConfig = await getPlatformFeeConfig();
+  const fee = calculatePlatformFee(providerPriceCop, feeConfig);
+
   const booking = await withTransaction(async (client) => {
     await setAuditActor(client, userId, "TOURIST");
 
-    return createBooking(client, {
+    const created = await createBooking(client, {
       touristId: tourist.id,
       providerId: provider.id,
       requestedFor: input.requestedFor,
       peopleCount: input.peopleCount,
-      amountCop,
+      amountCop: providerPriceCop,
+      platformFeeCop: fee.platformFeeCop,
+      remainingAmountCop: fee.remainingAmountCop,
     });
+
+    await saveFeeBreakdown(client, created.id, fee.breakdown);
+    await createBookingCode(client, {
+      providerId: provider.id,
+      bookingId: created.id,
+      createdByUserId: userId,
+    });
+
+    return created;
   });
 
-  return { ...booking, businessName: provider.businessName };
+  const code = await findCodeForBooking(booking.id);
+
+  return {
+    ...booking,
+    platformFeeCop: fee.platformFeeCop,
+    remainingAmountCop: fee.remainingAmountCop,
+    oneTimeCode: code?.code ?? null,
+    feeBreakdown: fee.breakdown,
+    businessName: provider.businessName,
+  };
 }
 
 export async function getMyBookings(
@@ -156,6 +198,13 @@ export async function changeBookingStatus(
       );
     }
 
+    if (input.status === "CONFIRMED" && booking.feeStatus !== "FEE_PAID") {
+      throw new HttpError(
+        409,
+        "El turista debe pagar la tarifa de reserva antes de confirmar",
+      );
+    }
+
     if (input.status === "COMPLETED" && !booking.touristConfirmedAt) {
       throw new HttpError(
         409,
@@ -220,7 +269,24 @@ export async function changeBookingStatus(
         actorUserId: user.id,
       });
 
-      await recordCommissionForBooking(client, updated);    }
+      const formalizationShare = await getFormalizationShareForBooking(
+        client,
+        booking.id,
+      );
+      const upheld = await countUpheldComplaintsForProvider(
+        client,
+        booking.providerId,
+      );
+
+      if (formalizationShare > 0 && upheld === 0) {
+        await creditFormalizationFund(client, {
+          providerId: booking.providerId,
+          bookingId: booking.id,
+          amountCop: formalizationShare,
+          note: "Abono automático por servicio completado sin reportes confirmados",
+        });
+      }
+    }
 
     if (input.status === "CANCELLED" && booking.status === "CONFIRMED") {
       await reverseEvent(client, {
@@ -293,8 +359,40 @@ export async function setBookingFinalAmountForProvider(
   });
 }
 
-export async function confirmBookingAmountAsTourist(
+export async function payBookingFeeForTourist(
   userId: string,
+  bookingId: string,
+) {
+  const tourist = await getTouristByUserId(userId);
+  if (!tourist) {
+    throw new HttpError(404, "Perfil de turista no encontrado");
+  }
+
+  const booking = await withTransaction(async (client) => {
+    const locked = await lockBooking(client, bookingId);
+    if (!locked) {
+      throw new HttpError(404, "Reserva no encontrada");
+    }
+    if (locked.touristId !== tourist.id) {
+      throw new HttpError(403, "No puedes pagar esa reserva");
+    }
+    if (locked.status === "CANCELLED" || locked.status === "REJECTED") {
+      throw new HttpError(409, "La reserva ya no está vigente");
+    }
+    if (locked.feeStatus === "FEE_PAID") {
+      return locked;
+    }
+
+    await setAuditActor(client, userId, "TOURIST");
+    return payBookingFee(client, bookingId);
+  });
+
+  const code = await findCodeForBooking(bookingId);
+
+  return { ...booking, oneTimeCode: code?.code ?? null };
+}
+
+export async function confirmBookingAmountAsTourist(  userId: string,
   bookingId: string,
 ) {
   const tourist = await getTouristByUserId(userId);

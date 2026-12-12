@@ -18,6 +18,12 @@ export interface BookingRecord {
   requestedFor: string;
   peopleCount: number;
   amountCop: number | null;
+  providerPriceCop: number | null;
+  platformFeeCop: number | null;
+  remainingAmountCop: number | null;
+  feeStatus: "PENDING" | "FEE_PAID" | "REFUNDED";
+  feePaidAt: Date | null;
+  oneTimeCode: string | null;
   finalAmountCop: number | null;
   amountConfirmedAt: Date | null;
   receiptMediaId: string | null;
@@ -46,6 +52,10 @@ export interface LockedBooking {
   providerUserId: string;
   status: BookingStatus;
   amountCop: number | null;
+  providerPriceCop: number | null;
+  platformFeeCop: number | null;
+  remainingAmountCop: number | null;
+  feeStatus: "PENDING" | "FEE_PAID" | "REFUNDED";
   finalAmountCop: number | null;
   amountConfirmedAt: Date | null;
   touristConfirmedAt: Date | null;
@@ -117,17 +127,28 @@ export async function createBooking(
     requestedFor: string;
     peopleCount: number;
     amountCop: number | null;
+    platformFeeCop: number | null;
+    remainingAmountCop: number | null;
   },
 ): Promise<BookingRecord> {
   const result = await client.query<BookingRecord>(
-    `INSERT INTO bookings (tourist_id, provider_id, requested_for, people_count, amount_cop)
-     VALUES ($1, $2, $3::date, $4, $5)
+    `INSERT INTO bookings (
+       tourist_id, provider_id, requested_for, people_count, amount_cop,
+       provider_price_cop, platform_fee_cop, remaining_amount_cop
+     )
+     VALUES ($1, $2, $3::date, $4, $5, $5, $6, $7)
      RETURNING id,
                tourist_id AS "touristId",
                provider_id AS "providerId",
                to_char(requested_for, 'YYYY-MM-DD') AS "requestedFor",
                people_count AS "peopleCount",
                amount_cop::float8 AS "amountCop",
+               provider_price_cop::float8 AS "providerPriceCop",
+               platform_fee_cop::float8 AS "platformFeeCop",
+               remaining_amount_cop::float8 AS "remainingAmountCop",
+               fee_status AS "feeStatus",
+               fee_paid_at AS "feePaidAt",
+               NULL::text AS "oneTimeCode",
                final_amount_cop::float8 AS "finalAmountCop",
                amount_confirmed_at AS "amountConfirmedAt",
                receipt_media_id AS "receiptMediaId",
@@ -146,6 +167,8 @@ export async function createBooking(
       input.requestedFor,
       input.peopleCount,
       input.amountCop,
+      input.platformFeeCop,
+      input.remainingAmountCop,
     ],
   );
 
@@ -165,6 +188,12 @@ export async function listTouristBookings(
             to_char(b.requested_for, 'YYYY-MM-DD') AS "requestedFor",
             b.people_count AS "peopleCount",
             b.amount_cop::float8 AS "amountCop",
+            b.provider_price_cop::float8 AS "providerPriceCop",
+            b.platform_fee_cop::float8 AS "platformFeeCop",
+            b.remaining_amount_cop::float8 AS "remainingAmountCop",
+            b.fee_status AS "feeStatus",
+            b.fee_paid_at AS "feePaidAt",
+            otc.code AS "oneTimeCode",
             b.final_amount_cop::float8 AS "finalAmountCop",
             b.amount_confirmed_at AS "amountConfirmedAt",
             b.receipt_media_id AS "receiptMediaId",
@@ -183,6 +212,12 @@ export async function listTouristBookings(
        FROM bookings b
        JOIN providers p ON p.id = b.provider_id
        JOIN neighborhoods n ON n.id = p.neighborhood_id
+       LEFT JOIN LATERAL (
+         SELECT code FROM one_time_codes
+          WHERE booking_id = b.id
+          ORDER BY created_at DESC
+          LIMIT 1
+       ) otc ON true
       WHERE b.tourist_id = $1
         AND ($2::booking_status IS NULL OR b.status = $2)
       ORDER BY b.requested_at DESC, b.id
@@ -199,6 +234,12 @@ export async function listTouristBookings(
       requestedFor: row.requestedFor,
       peopleCount: row.peopleCount,
       amountCop: row.amountCop,
+      providerPriceCop: row.providerPriceCop,
+      platformFeeCop: row.platformFeeCop,
+      remainingAmountCop: row.remainingAmountCop,
+      feeStatus: row.feeStatus,
+      feePaidAt: row.feePaidAt,
+      oneTimeCode: row.oneTimeCode,
       finalAmountCop: row.finalAmountCop,
       amountConfirmedAt: row.amountConfirmedAt,
       receiptMediaId: row.receiptMediaId,
@@ -228,6 +269,12 @@ export async function listProviderBookings(
             to_char(b.requested_for, 'YYYY-MM-DD') AS "requestedFor",
             b.people_count AS "peopleCount",
             b.amount_cop::float8 AS "amountCop",
+            b.provider_price_cop::float8 AS "providerPriceCop",
+            b.platform_fee_cop::float8 AS "platformFeeCop",
+            b.remaining_amount_cop::float8 AS "remainingAmountCop",
+            b.fee_status AS "feeStatus",
+            b.fee_paid_at AS "feePaidAt",
+            otc.code AS "oneTimeCode",
             b.final_amount_cop::float8 AS "finalAmountCop",
             b.amount_confirmed_at AS "amountConfirmedAt",
             b.receipt_media_id AS "receiptMediaId",
@@ -244,6 +291,12 @@ export async function listProviderBookings(
             COUNT(*) OVER() AS total
        FROM bookings b
        JOIN tourists t ON t.id = b.tourist_id
+       LEFT JOIN LATERAL (
+         SELECT code FROM one_time_codes
+          WHERE booking_id = b.id
+          ORDER BY created_at DESC
+          LIMIT 1
+       ) otc ON true
       WHERE b.provider_id = $1
         AND ($2::booking_status IS NULL OR b.status = $2)
       ORDER BY b.requested_at DESC, b.id
@@ -260,6 +313,12 @@ export async function listProviderBookings(
       requestedFor: row.requestedFor,
       peopleCount: row.peopleCount,
       amountCop: row.amountCop,
+      providerPriceCop: row.providerPriceCop,
+      platformFeeCop: row.platformFeeCop,
+      remainingAmountCop: row.remainingAmountCop,
+      feeStatus: row.feeStatus,
+      feePaidAt: row.feePaidAt,
+      oneTimeCode: row.oneTimeCode,
       finalAmountCop: row.finalAmountCop,
       amountConfirmedAt: row.amountConfirmedAt,
       receiptMediaId: row.receiptMediaId,
@@ -286,6 +345,12 @@ export async function lockBooking(
             p.user_id AS "providerUserId",
             b.status,
             b.amount_cop::float8 AS "amountCop",
+            b.provider_price_cop::float8 AS "providerPriceCop",
+            b.platform_fee_cop::float8 AS "platformFeeCop",
+            b.remaining_amount_cop::float8 AS "remainingAmountCop",
+            b.fee_status AS "feeStatus",
+            b.fee_paid_at AS "feePaidAt",
+            otc.code AS "oneTimeCode",
             b.final_amount_cop::float8 AS "finalAmountCop",
             b.amount_confirmed_at AS "amountConfirmedAt",
             b.tourist_confirmed_at AS "touristConfirmedAt",
@@ -296,6 +361,12 @@ export async function lockBooking(
             ) AS "hasActiveSeal"
        FROM bookings b
        JOIN providers p ON p.id = b.provider_id
+       LEFT JOIN LATERAL (
+         SELECT code FROM one_time_codes
+          WHERE booking_id = b.id
+          ORDER BY created_at DESC
+          LIMIT 1
+       ) otc ON true
       WHERE b.id = $1
       FOR UPDATE OF b`,
     [bookingId],
@@ -327,6 +398,12 @@ export async function updateBookingStatus(
                 to_char(requested_for, 'YYYY-MM-DD') AS "requestedFor",
                 people_count AS "peopleCount",
                 amount_cop::float8 AS "amountCop",
+               provider_price_cop::float8 AS "providerPriceCop",
+               platform_fee_cop::float8 AS "platformFeeCop",
+               remaining_amount_cop::float8 AS "remainingAmountCop",
+               fee_status AS "feeStatus",
+               fee_paid_at AS "feePaidAt",
+               NULL::text AS "oneTimeCode",
                final_amount_cop::float8 AS "finalAmountCop",
                amount_confirmed_at AS "amountConfirmedAt",
                receipt_media_id AS "receiptMediaId",
@@ -340,6 +417,45 @@ export async function updateBookingStatus(
                 completed_at AS "completedAt",
                 cancelled_at AS "cancelledAt"`,
     [bookingId, status],
+  );
+
+  return result.rows[0];
+}
+
+export async function payBookingFee(
+  client: PoolClient,
+  bookingId: string,
+): Promise<BookingRecord> {
+  const result = await client.query<BookingRecord>(
+    `UPDATE bookings
+        SET fee_status = 'FEE_PAID',
+            fee_paid_at = now()
+      WHERE id = $1
+      RETURNING id,
+                tourist_id AS "touristId",
+                provider_id AS "providerId",
+                to_char(requested_for, 'YYYY-MM-DD') AS "requestedFor",
+                people_count AS "peopleCount",
+                amount_cop::float8 AS "amountCop",
+                provider_price_cop::float8 AS "providerPriceCop",
+                platform_fee_cop::float8 AS "platformFeeCop",
+                remaining_amount_cop::float8 AS "remainingAmountCop",
+                fee_status AS "feeStatus",
+                fee_paid_at AS "feePaidAt",
+                NULL::text AS "oneTimeCode",
+                final_amount_cop::float8 AS "finalAmountCop",
+                amount_confirmed_at AS "amountConfirmedAt",
+                receipt_media_id AS "receiptMediaId",
+                CASE WHEN receipt_media_id IS NOT NULL
+                     THEN '/api/v1/media/' || receipt_media_id::text
+                END AS "receiptUrl",
+                status,
+                requested_at AS "requestedAt",
+                responded_at AS "respondedAt",
+                tourist_confirmed_at AS "touristConfirmedAt",
+                completed_at AS "completedAt",
+                cancelled_at AS "cancelledAt"`,
+    [bookingId],
   );
 
   return result.rows[0];
@@ -364,6 +480,12 @@ export async function setBookingFinalAmount(
                 to_char(requested_for, 'YYYY-MM-DD') AS "requestedFor",
                 people_count AS "peopleCount",
                 amount_cop::float8 AS "amountCop",
+                provider_price_cop::float8 AS "providerPriceCop",
+                platform_fee_cop::float8 AS "platformFeeCop",
+                remaining_amount_cop::float8 AS "remainingAmountCop",
+                fee_status AS "feeStatus",
+                fee_paid_at AS "feePaidAt",
+                NULL::text AS "oneTimeCode",
                 final_amount_cop::float8 AS "finalAmountCop",
                 amount_confirmed_at AS "amountConfirmedAt",
                 receipt_media_id AS "receiptMediaId",
@@ -396,6 +518,12 @@ export async function confirmBookingAmount(
                 to_char(requested_for, 'YYYY-MM-DD') AS "requestedFor",
                 people_count AS "peopleCount",
                 amount_cop::float8 AS "amountCop",
+                provider_price_cop::float8 AS "providerPriceCop",
+                platform_fee_cop::float8 AS "platformFeeCop",
+                remaining_amount_cop::float8 AS "remainingAmountCop",
+                fee_status AS "feeStatus",
+                fee_paid_at AS "feePaidAt",
+                NULL::text AS "oneTimeCode",
                 final_amount_cop::float8 AS "finalAmountCop",
                 amount_confirmed_at AS "amountConfirmedAt",
                 receipt_media_id AS "receiptMediaId",
@@ -428,6 +556,12 @@ export async function confirmTouristCompletion(
                 to_char(requested_for, 'YYYY-MM-DD') AS "requestedFor",
                 people_count AS "peopleCount",
                 amount_cop::float8 AS "amountCop",
+               provider_price_cop::float8 AS "providerPriceCop",
+               platform_fee_cop::float8 AS "platformFeeCop",
+               remaining_amount_cop::float8 AS "remainingAmountCop",
+               fee_status AS "feeStatus",
+               fee_paid_at AS "feePaidAt",
+               NULL::text AS "oneTimeCode",
                final_amount_cop::float8 AS "finalAmountCop",
                amount_confirmed_at AS "amountConfirmedAt",
                receipt_media_id AS "receiptMediaId",

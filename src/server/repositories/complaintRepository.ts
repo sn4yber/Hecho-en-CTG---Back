@@ -26,6 +26,11 @@ export interface ComplaintRecord {
   description: string;
   category: ComplaintCategory;
   severity: ComplaintSeverity;
+  oneTimeCodeId: string | null;
+  verifiedPurchase: boolean;
+  weight: "LOW" | "HIGH";
+  providerReply: string | null;
+  providerRepliedAt: Date | null;
   status: ComplaintStatus;
   openedAt: Date;
   resolvedAt: Date | null;
@@ -97,6 +102,11 @@ const complaintColumns = `
   c.description,
   c.category,
   c.severity,
+  c.one_time_code_id AS "oneTimeCodeId",
+  c.verified_purchase AS "verifiedPurchase",
+  c.weight,
+  c.provider_reply AS "providerReply",
+  c.provider_replied_at AS "providerRepliedAt",
   c.status,
   c.opened_at AS "openedAt",
   c.resolved_at AS "resolvedAt",
@@ -154,18 +164,30 @@ export async function insertComplaint(
     description: string;
     category: ComplaintCategory;
     severity: ComplaintSeverity;
+    oneTimeCodeId: string | null;
+    verifiedPurchase: boolean;
+    weight: "LOW" | "HIGH";
   },
 ): Promise<ComplaintRecord> {
   const result = await client.query<ComplaintRecord>(
     `INSERT INTO complaints (
-       seal_id, tourist_id, description, category, severity
+       seal_id, tourist_id, description, category, severity,
+       one_time_code_id, verified_purchase, weight
      )
-     VALUES ($1, $2, $3, $4::complaint_category, $5::complaint_severity)
+     VALUES (
+       $1, $2, $3, $4::complaint_category, $5::complaint_severity,
+       $6, $7, $8
+     )
      RETURNING id,
                seal_id AS "sealId",
                description,
                category,
                severity,
+               one_time_code_id AS "oneTimeCodeId",
+               verified_purchase AS "verifiedPurchase",
+               weight,
+               provider_reply AS "providerReply",
+               provider_replied_at AS "providerRepliedAt",
                status,
                opened_at AS "openedAt",
                resolved_at AS "resolvedAt",
@@ -176,6 +198,9 @@ export async function insertComplaint(
       input.description,
       input.category,
       input.severity,
+      input.oneTimeCodeId,
+      input.verifiedPurchase,
+      input.weight,
     ],
   );
 
@@ -225,8 +250,63 @@ export async function lockComplaintForHost(
   return result.rows[0] ?? null;
 }
 
-export async function resolveComplaint(
+export async function addHostContext(
   client: PoolClient,
+  input: {
+    complaintId: string;
+    hostId: string;
+    context: string;
+  },
+): Promise<void> {
+  await client.query(
+    `UPDATE complaints c
+        SET host_context = $3,
+            host_context_at = now()
+       FROM seals s
+       JOIN providers p ON p.id = s.provider_id
+      WHERE c.id = $1
+        AND c.seal_id = s.id
+        AND p.host_id = $2`,
+    [input.complaintId, input.hostId, input.context],
+  );
+}
+
+export async function replyToComplaint(  client: PoolClient,
+  input: {
+    complaintId: string;
+    providerId: string;
+    reply: string;
+  },
+): Promise<ComplaintRecord> {
+  const result = await client.query<ComplaintRecord>(
+    `UPDATE complaints c
+        SET provider_reply = $3,
+            provider_replied_at = now()
+       FROM seals s
+      WHERE c.id = $1
+        AND c.seal_id = s.id
+        AND s.provider_id = $2
+      RETURNING c.id,
+                c.seal_id AS "sealId",
+                c.description,
+                c.category,
+                c.severity,
+                c.one_time_code_id AS "oneTimeCodeId",
+                c.verified_purchase AS "verifiedPurchase",
+                c.weight,
+                c.provider_reply AS "providerReply",
+                c.provider_replied_at AS "providerRepliedAt",
+                c.status,
+                c.opened_at AS "openedAt",
+                c.resolved_at AS "resolvedAt",
+                c.resolution_note AS "resolutionNote"`,
+    [input.complaintId, input.providerId, input.reply],
+  );
+
+  return result.rows[0];
+}
+
+export async function resolveComplaint(  client: PoolClient,
   input: {
     complaintId: string;
     hostId: string;
@@ -246,6 +326,11 @@ export async function resolveComplaint(
                 description,
                 category,
                 severity,
+                one_time_code_id AS "oneTimeCodeId",
+                verified_purchase AS "verifiedPurchase",
+                weight,
+                provider_reply AS "providerReply",
+                provider_replied_at AS "providerRepliedAt",
                 status,
                 opened_at AS "openedAt",
                 resolved_at AS "resolvedAt",
@@ -256,8 +341,25 @@ export async function resolveComplaint(
   return result.rows[0];
 }
 
-export async function findOpenComplaintForSeal(
+export async function countVerifiedUpheldComplaints(
   client: PoolClient,
+  sealId: string,
+): Promise<number> {
+  const result = await client.query<{ count: string }>(
+    `SELECT count(DISTINCT one_time_code_id)::text AS count
+       FROM complaints
+      WHERE seal_id = $1
+        AND status = 'UPHELD'
+        AND verified_purchase = true
+        AND weight = 'HIGH'
+        AND one_time_code_id IS NOT NULL`,
+    [sealId],
+  );
+
+  return Number(result.rows[0]?.count ?? 0);
+}
+
+export async function findOpenComplaintForSeal(  client: PoolClient,
   complaintId: string,
   sealId: string,
 ): Promise<boolean> {
@@ -394,6 +496,11 @@ function mapComplaintListItem(
     description: row.description,
     category: row.category,
     severity: row.severity,
+    oneTimeCodeId: row.oneTimeCodeId,
+    verifiedPurchase: row.verifiedPurchase,
+    weight: row.weight,
+    providerReply: row.providerReply,
+    providerRepliedAt: row.providerRepliedAt,
     status: row.status,
     openedAt: row.openedAt,
     resolvedAt: row.resolvedAt,

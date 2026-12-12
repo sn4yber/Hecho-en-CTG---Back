@@ -70,6 +70,14 @@ Todas las respuestas de error usan el mismo sobre:
 | `DELETE` | `/api/v1/providers/me/blackout-dates/:id` | Bearer | PROVIDER | Liberar una fecha |
 | `GET` | `/api/v1/providers/me/positioning` | Bearer | PROVIDER | Score, escalón, próxima meta y criterios |
 | `GET` | `/api/v1/providers/me/metrics` | Bearer | PROVIDER | Ventas, ingresos, rating, conversión |
+| `GET` | `/api/v1/providers/me/level` | Bearer | PROVIDER | Nivel y requisitos |
+| `POST` | `/api/v1/providers/me/confirm-active` | Bearer | PROVIDER | Confirmar actividad |
+| `POST` | `/api/v1/providers/me/formalization/start` | Bearer | PROVIDER | Iniciar formalización |
+| `GET` | `/api/v1/providers/me/formalization/deadline` | Bearer | PROVIDER | Estado de plazos 90/120/180 |
+| `GET` | `/api/v1/providers/me/formalization-fund` | Bearer | PROVIDER | Saldo y movimientos del fondo |
+| `POST` | `/api/v1/providers/me/seals/:id/appeal` | Bearer | PROVIDER | Apelar pausa |
+| `PATCH` | `/api/v1/admin/seals/:id/appeal-resolution` | Bearer | ADMIN | Resolver apelación |
+| `POST` | `/api/v1/hosts/me/complaints/:id/context` | Bearer | HOST | Aportar contexto |
 | `GET` | `/api/v1/providers/me/earnings` | Bearer | PROVIDER | Bruto, comisión y neto |
 | `GET` | `/api/v1/providers/me/earnings/commissions` | Bearer | PROVIDER | Comisiones por reserva |
 | `GET` | `/api/v1/admin/commission-settings` | Bearer | ADMIN/AUDITOR | Tasas de comisión |
@@ -112,6 +120,13 @@ Todas las respuestas de error usan el mismo sobre:
 | `POST` | `/api/v1/bookings/:id/confirm` | Bearer | TOURIST | Confirmar realización de la reserva |
 | `PATCH` | `/api/v1/bookings/:id/final-amount` | Bearer | PROVIDER | Definir monto final |
 | `POST` | `/api/v1/bookings/:id/confirm-amount` | Bearer | TOURIST | Confirmar monto final |
+| `POST` | `/api/v1/bookings/:id/pay-fee` | Bearer | TOURIST | Pagar tarifa de reserva (simulada) |
+| `GET` | `/api/v1/platform-fee-config` | No | — | Tarifa pública de plataforma |
+| `GET/PATCH` | `/api/v1/admin/platform-fee-config` | Bearer | ADMIN/AUDITOR / ADMIN | Configurar tarifa |
+| `POST` | `/api/v1/providers/me/one-time-codes` | Bearer | PROVIDER | Generar código walk-in |
+| `POST` | `/api/v1/providers/me/complaints/:id/reply` | Bearer | PROVIDER | Responder reporte |
+| `PATCH` | `/api/v1/admin/complaints/:id` | Bearer | ADMIN | Confirmar/desestimar reporte |
+| `PATCH` | `/api/v1/admin/providers/:id/price-review` | Bearer | ADMIN | Aprobar precio bajo revisión |
 | `POST` | `/api/v1/conversations` | Bearer | TOURIST | Abrir conversación con un prestador |
 | `GET` | `/api/v1/conversations/me` | Bearer | TOURIST | Conversaciones del turista |
 | `GET` | `/api/v1/conversations/:id/messages` | Bearer | TOURIST/PROVIDER | Mensajes de una conversación |

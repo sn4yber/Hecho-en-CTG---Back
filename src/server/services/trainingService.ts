@@ -124,10 +124,10 @@ export async function updateMyTraining(
     throw new HttpError(404, "Módulo de capacitación no encontrado");
   }
 
-  return withTransaction(async (client) => {
+  const progress = await withTransaction(async (client) => {
     await setAuditActor(client, userId, "PROVIDER");
 
-    const progress = await upsertTrainingProgress(client, {
+    const updated = await upsertTrainingProgress(client, {
       providerId: provider.id,
       moduleId: trainingModule.id,
       status: input.status,
@@ -151,6 +151,15 @@ export async function updateMyTraining(
       });
     }
 
-    return progress;
+    return updated;
   });
+
+  if (input.status === "DONE") {
+    const { evaluateProviderLevel } = await import(
+      "@/server/services/providerLevelService"
+    );
+    await evaluateProviderLevel(provider.id);
+  }
+
+  return progress;
 }

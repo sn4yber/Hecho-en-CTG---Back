@@ -21,6 +21,7 @@ import {
   type JourneyState,
 } from "@/server/repositories/journeyRepository";
 import { createDocument } from "@/server/repositories/documentRepository";
+import { setProviderLevel } from "@/server/repositories/providerLevelRepository";
 import { listProviderFormalization } from "@/server/repositories/formalizationRepository";
 import { getBalance } from "@/server/repositories/pointRepository";
 import {
@@ -287,6 +288,7 @@ export async function verifyRnt(
 
     if (input.status === "ACTIVE") {
       await markRntStepDone(client, rnt.providerId);
+      await setProviderLevel(client, rnt.providerId, "FORMALIZADO");
     }
 
     const journey = await syncJourney(client, rnt.providerId, adminUserId);

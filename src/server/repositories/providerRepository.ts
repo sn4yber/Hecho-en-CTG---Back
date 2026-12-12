@@ -15,6 +15,10 @@ export interface ProviderProfile {
   shortDescription: string | null;
   status: ProviderStatus;
   formalizationStatus: FormalizationStatus;
+  providerType: "STANDARD" | "VOZ_DEL_BARRIO" | "GUIDE";
+  level: "RECONOCIDO" | "CAPACITADO" | "CONFIABLE" | "FORMALIZADO";
+  tipVoluntary: boolean;
+  priceUnderReview: boolean;
   photoMediaId: string | null;
   photoUrl: string | null;
   priceListMediaId: string | null;
@@ -55,6 +59,10 @@ export interface PublicProviderItem {
   completedBookings: number;
   photoUrl: string | null;
   experienceYears: number | null;
+  presentedBy: string | null;
+  tipVoluntary: boolean;
+  providerType: string;
+  level: string;
   tier: { code: string; name: string; position: number } | null;
 }
 
@@ -86,6 +94,10 @@ interface ProviderProfileRow {
   businessName: string;
   shortDescription: string | null;
   status: ProviderStatus;
+  providerType: "STANDARD" | "VOZ_DEL_BARRIO" | "GUIDE";
+  level: "RECONOCIDO" | "CAPACITADO" | "CONFIABLE" | "FORMALIZADO";
+  tipVoluntary: boolean;
+  priceUnderReview: boolean;
   photoMediaId: string | null;
   priceListMediaId: string | null;
   experienceYears: number | null;
@@ -115,6 +127,10 @@ const providerProfileSelect = `
          p.business_name AS "businessName",
          p.short_description AS "shortDescription",
          p.status,
+         p.provider_type AS "providerType",
+         p.level,
+         p.tip_voluntary AS "tipVoluntary",
+         p.price_under_review AS "priceUnderReview",
          p.photo_media_id AS "photoMediaId",
          p.price_list_media_id AS "priceListMediaId",
          p.experience_years AS "experienceYears",
@@ -165,6 +181,10 @@ function mapProviderProfile(row: ProviderProfileRow): ProviderProfile {
     businessName: row.businessName,
     shortDescription: row.shortDescription,
     status: row.status,
+    providerType: row.providerType,
+    level: row.level,
+    tipVoluntary: row.tipVoluntary,
+    priceUnderReview: row.priceUnderReview,
     formalizationStatus: (row.formalizationStatus ?? "NOT_FORMALIZED") as FormalizationStatus,
     photoMediaId: row.photoMediaId,
     photoUrl: row.photoMediaId ? `/api/v1/media/${row.photoMediaId}` : null,
@@ -383,6 +403,10 @@ interface PublicProviderBaseRow {
   completedBookings: number;
   photoUrl: string | null;
   experienceYears: number | null;
+  presentedBy: string | null;
+  tipVoluntary: boolean;
+  providerType: string;
+  level: string;
   tierCode: string | null;
   tierName: string | null;
   tierPosition: number | null;
@@ -409,6 +433,10 @@ function mapPublicProvider(row: PublicProviderBaseRow): PublicProviderItem {
     completedBookings: Number(row.completedBookings),
     photoUrl: row.photoUrl,
     experienceYears: row.experienceYears,
+    presentedBy: row.presentedBy,
+    tipVoluntary: row.tipVoluntary,
+    providerType: row.providerType,
+    level: row.level,
     tier:
       row.tierCode && row.tierName && row.tierPosition !== null
         ? {
@@ -457,14 +485,21 @@ export async function listPublicProviders(
                  THEN '/api/v1/media/' || p.photo_media_id::text
             END AS "photoUrl",
             p.experience_years AS "experienceYears",
+            hu.full_name AS "presentedBy",
+            p.tip_voluntary AS "tipVoluntary",
+            p.provider_type AS "providerType",
+            p.level,
             ppos.tier_code AS "tierCode",
             ppos.tier_name AS "tierName",
             ppos.tier_position AS "tierPosition",
             COUNT(*) OVER() AS total
        FROM v_provider_public v
        JOIN providers p ON p.id = v.provider_id
+       JOIN hosts h ON h.id = p.host_id
+       JOIN users hu ON hu.id = h.user_id
        JOIN v_provider_positioning ppos ON ppos.provider_id = v.provider_id
       WHERE ($1::uuid IS NULL OR v.neighborhood_id = $1)
+        AND NOT p.price_under_review
         AND ($2::uuid IS NULL OR p.category_id = $2)
         AND ($3::text IS NULL OR v.business_name ILIKE '%' || $3 || '%')
         AND ($4::text IS NULL OR v.formalization_status = $4)
@@ -486,10 +521,65 @@ export async function listPublicProviders(
   };
 }
 
+export interface ZonePriceRange {
+  providerCount: number;
+  minCop: number | null;
+  maxCop: number | null;
+  medianCop: number | null;
+  aboveThreshold: boolean;
+}
+
+export async function getProviderPriceContext(
+  providerId: string,
+): Promise<ZonePriceRange | null> {
+  const result = await getDbPool().query<ZonePriceRange>(
+    `SELECT provider_count AS "providerCount",
+            min_cop::float8 AS "minCop",
+            max_cop::float8 AS "maxCop",
+            median_cop::float8 AS "medianCop",
+            above_threshold AS "aboveThreshold"
+       FROM v_provider_price_context
+      WHERE provider_id = $1`,
+    [providerId],
+  );
+
+  return result.rows[0] ?? null;
+}
+
+export async function evaluateProviderPriceReview(
+  client: PoolClient,
+  providerId: string,
+): Promise<void> {
+  await client.query(
+    `UPDATE providers p
+        SET price_under_review = COALESCE((
+              SELECT above_threshold
+                FROM v_provider_price_context
+               WHERE provider_id = p.id
+            ), false),
+            updated_at = now()
+      WHERE p.id = $1`,
+    [providerId],
+  );
+}
+
+export async function setProviderPriceReview(
+  client: PoolClient,
+  providerId: string,
+  approved: boolean,
+): Promise<void> {
+  await client.query(
+    `UPDATE providers
+        SET price_under_review = NOT $2::boolean,
+            updated_at = now()
+      WHERE id = $1`,
+    [providerId, approved],
+  );
+}
+
 export async function getPublicProviderByShortCode(
   shortCode: string,
-): Promise<PublicProviderItem | null> {
-  const result = await getDbPool().query<PublicProviderBaseRow>(
+): Promise<PublicProviderItem | null> {  const result = await getDbPool().query<PublicProviderBaseRow>(
     `SELECT v.provider_id AS "providerId",
             v.neighborhood_id AS "neighborhoodId",
             v.neighborhood,
@@ -507,13 +597,20 @@ export async function getPublicProviderByShortCode(
                  THEN '/api/v1/media/' || p.photo_media_id::text
             END AS "photoUrl",
             p.experience_years AS "experienceYears",
+            hu.full_name AS "presentedBy",
+            p.tip_voluntary AS "tipVoluntary",
+            p.provider_type AS "providerType",
+            p.level,
             ppos.tier_code AS "tierCode",
             ppos.tier_name AS "tierName",
             ppos.tier_position AS "tierPosition"
        FROM v_provider_public v
        JOIN providers p ON p.id = v.provider_id
+       JOIN hosts h ON h.id = p.host_id
+       JOIN users hu ON hu.id = h.user_id
        JOIN v_provider_positioning ppos ON ppos.provider_id = v.provider_id
-      WHERE v.short_code = $1`,
+      WHERE v.short_code = $1
+        AND NOT p.price_under_review`,
     [shortCode],
   );
 
