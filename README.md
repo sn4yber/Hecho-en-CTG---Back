@@ -23,6 +23,12 @@ No guardes credenciales reales en el repositorio. Genera un secreto con:
 openssl rand -base64 32
 ```
 
+## Base de datos
+
+- Esquema centralizado en `db/patches/`. El motor de gamificación, beneficios, bono, capacitación, chat, recomendaciones, RNT y comisiones están en `2026-12-12-centralized-gamification.sql`.
+- Modelo de datos completo en [`docs/DATA-MODEL.md`](docs/DATA-MODEL.md).
+- No hay datos de demo. Las semillas actuales son configuración: superadmin, parámetros y pasos de formalización.
+
 ## Autenticación
 
 Los access tokens Bearer expiran en 15 minutos. Cada registro o login crea una sesión y devuelve además un `refreshToken` opaco que dura 30 días y rota en cada uso. El registro acepta `TOURIST`, `HOST` y `PROVIDER`; `ADMIN` y `AUDITOR` se asignan de forma administrativa, nunca desde el endpoint público. Cada registro requiere `policyVersion` y crea una fila en `data_consents`.
@@ -101,6 +107,16 @@ Si la base solo tiene el esquema creado, estos endpoints devuelven `[]` hasta qu
 
 El sello se otorga insertando un evento en `seal_events`; el trigger `apply_seal_event()` actualiza `seals` y `providers`. Pausar o revocar saca al prestador de la búsqueda pública.
 
+## Onboarding asistido
+
+El prestador no tiene que registrarse solo. El anfitrión lo crea en persona o por WhatsApp:
+
+- `POST /api/v1/hosts/me/providers` — `HOST`: crea la cuenta sin email ni contraseña, con teléfono, consentimiento y precio opcional. Devuelve un token de un solo uso.
+- `POST /api/v1/auth/claim` — público: el prestador define email/contraseña y recibe tokens.
+- `GET /api/v1/seals/code/:shortCode` — público: resuelve el QR/código al prestador para mostrarlo antes de calificar.
+
+El token se guarda hasheado en `provider_invitations`, vence en 7 días y solo sirve una vez. El prestador **no necesita reclamar la cuenta** para tener sello, aparecer en la búsqueda o recibir calificaciones.
+
 ## Reseñas
 
 - `POST /api/v1/reviews` — `TOURIST`: califica con `shortCode`, `rating` (1–5) y `comment` opcional.
@@ -108,11 +124,20 @@ El sello se otorga insertando un evento en `seal_events`; el trigger `apply_seal
 
 Una reseña por prestador por día (fecha de Bogotá), sello activo obligatorio y sin autocalificación de prestadores. El trigger `check_rating_threshold()` crea alertas cuando el promedio cae bajo el umbral configurado.
 
+## Puntos
+
+- `GET /api/v1/providers/me/points` — saldo, nivel y progreso.
+- `GET /api/v1/providers/me/points/transactions` — libro de movimientos.
+- `GET /api/v1/admin/point-rules` / `POST` / `PATCH /:id` — reglas versionadas por evento.
+- `POST /api/v1/bookings/:id/confirm` — el turista confirma la realización; sin esto el prestador no puede completar.
+
+Eventos conectados: `BOOKING_CONFIRMED` (40) y `BOOKING_COMPLETED` (100). Si se cancela una reserva confirmada, se crea un `REVERSAL` de los puntos. El saldo es la suma del libro; un evento no se otorga dos veces. No hay reglas por defecto: el administrador debe crearlas.
+
 ## Datos iniciales
 
 - Los catálogos arrancan vacíos: `GET /catalogs/*` devuelve `[]` hasta cargar barrios, categorías y anfitriones.
 - Un prestador solo aparece en `GET /providers` cuando tiene un sello `ACTIVE`.
-- No hay endpoint para crear el prestador: se crea con `POST /auth/register` con rol `PROVIDER` y el `hostId` de un anfitrión.
+- El prestador se puede crear con `POST /hosts/me/providers` (asistido, sin email/contraseña) o con `POST /auth/register` con rol `PROVIDER` (autónomo).
 - Superadmin de desarrollo: `db/seeds/superadmin.sql` (`admin@hacka.com`). Cambiar la contraseña antes de publicar la demo.
 - Umbral de alertas: `db/seeds/system-settings.sql` (`3.5` y `3` por defecto).
 

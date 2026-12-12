@@ -88,11 +88,12 @@ export async function applySealEvent(
     toStatus: SealStatus;
     hostId: string;
     reason: string | null;
+    complaintId: string | null;
   },
 ): Promise<SealRecord> {
   await client.query(
-    `INSERT INTO seal_events (seal_id, event_type, from_status, to_status, host_id, reason)
-     VALUES ($1, $2::seal_event_type, $3::seal_status, $4::seal_status, $5, $6)`,
+    `INSERT INTO seal_events (seal_id, event_type, from_status, to_status, host_id, reason, complaint_id)
+     VALUES ($1, $2::seal_event_type, $3::seal_status, $4::seal_status, $5, $6, $7)`,
     [
       input.sealId,
       input.eventType,
@@ -100,6 +101,7 @@ export async function applySealEvent(
       input.toStatus,
       input.hostId,
       input.reason,
+      input.complaintId,
     ],
   );
 

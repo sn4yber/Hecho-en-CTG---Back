@@ -2,6 +2,7 @@ import "server-only";
 
 import { postgresErrorCode, setAuditActor, withTransaction } from "@/server/db";
 import { HttpError } from "@/server/http/errors";
+import { findOpenComplaintForSeal } from "@/server/repositories/complaintRepository";
 import {
   getHostByUserId,
   lockProvider,
@@ -99,6 +100,18 @@ export async function changeSealStatus(
       );
     }
 
+    if (input.complaintId) {
+      if (input.status === "ACTIVE") {
+        throw new HttpError(400, "No se puede reactivar un sello con una queja");
+      }
+      if (!(await findOpenComplaintForSeal(client, input.complaintId, seal.id))) {
+        throw new HttpError(
+          400,
+          "La queja no existe, no pertenece al sello o ya fue resuelta",
+        );
+      }
+    }
+
     return applySealEvent(client, {
       sealId: seal.id,
       eventType,
@@ -106,6 +119,7 @@ export async function changeSealStatus(
       toStatus: input.status,
       hostId: host.id,
       reason: input.reason ?? null,
+      complaintId: input.complaintId ?? null,
     });
   });
 }

@@ -1,0 +1,229 @@
+import "server-only";
+
+import { setAuditActor, withTransaction } from "@/server/db";
+import { HttpError } from "@/server/http/errors";
+import type { AuthUser } from "@/server/repositories/authRepository";
+import {
+  confirmTouristCompletion,
+  createBooking,
+  getProviderForBooking,
+  listProviderBookings,
+  listTouristBookings,
+  lockBooking,
+  updateBookingStatus,
+  type BookingStatus,
+} from "@/server/repositories/bookingRepository";
+import { getProviderProfileByUserId } from "@/server/repositories/providerRepository";
+import { getTouristByUserId } from "@/server/repositories/reviewRepository";
+import { awardEvent, reverseEvent } from "@/server/services/pointService";
+import type {
+  BookingListQueryInput,
+  BookingStatusInput,
+  CreateBookingInput,
+} from "@/shared/schemas/bookings";
+
+const transitions: Record<BookingStatus, BookingStatus[]> = {
+  REQUESTED: ["CONFIRMED", "REJECTED", "CANCELLED"],
+  CONFIRMED: ["COMPLETED", "CANCELLED"],
+  REJECTED: [],
+  CANCELLED: [],
+  COMPLETED: [],
+};
+
+function todayInBogota(): string {
+  return new Date().toLocaleDateString("en-CA", {
+    timeZone: "America/Bogota",
+  });
+}
+
+export async function createBookingForTourist(
+  userId: string,
+  input: CreateBookingInput,
+) {
+  const tourist = await getTouristByUserId(userId);
+  if (!tourist) {
+    throw new HttpError(404, "Perfil de turista no encontrado");
+  }
+
+  if (input.requestedFor < todayInBogota()) {
+    throw new HttpError(400, "La fecha de la reserva no puede ser pasada");
+  }
+
+  const provider = await getProviderForBooking(input.providerId);
+  if (!provider) {
+    throw new HttpError(404, "Prestador no encontrado");
+  }
+  if (provider.userId === userId) {
+    throw new HttpError(403, "No puedes reservar tu propio servicio");
+  }
+  if (!provider.hasActiveSeal) {
+    throw new HttpError(409, "El prestador no tiene un sello activo");
+  }
+
+  const booking = await withTransaction(async (client) => {
+    await setAuditActor(client, userId, "TOURIST");
+
+    return createBooking(client, {
+      touristId: tourist.id,
+      providerId: provider.id,
+      requestedFor: input.requestedFor,
+      peopleCount: input.peopleCount,
+    });
+  });
+
+  return { ...booking, businessName: provider.businessName };
+}
+
+export async function getMyBookings(
+  userId: string,
+  query: BookingListQueryInput,
+) {
+  const tourist = await getTouristByUserId(userId);
+  if (!tourist) {
+    throw new HttpError(404, "Perfil de turista no encontrado");
+  }
+
+  return listTouristBookings(tourist.id, query);
+}
+
+export async function getMyProviderBookings(
+  userId: string,
+  query: BookingListQueryInput,
+) {
+  const provider = await getProviderProfileByUserId(userId);
+  if (!provider) {
+    throw new HttpError(404, "Perfil de prestador no encontrado");
+  }
+
+  return listProviderBookings(provider.id, query);
+}
+
+export async function changeBookingStatus(
+  user: AuthUser,
+  bookingId: string,
+  input: BookingStatusInput,
+) {
+  const tourist = user.roles.includes("TOURIST")
+    ? await getTouristByUserId(user.id)
+    : null;
+  const provider = user.roles.includes("PROVIDER")
+    ? await getProviderProfileByUserId(user.id)
+    : null;
+
+  return withTransaction(async (client) => {
+    const booking = await lockBooking(client, bookingId);
+    if (!booking) {
+      throw new HttpError(404, "Reserva no encontrada");
+    }
+
+    let actorRole: "TOURIST" | "PROVIDER";
+
+    if (provider && booking.providerId === provider.id) {
+      actorRole = "PROVIDER";
+    } else if (tourist && booking.touristId === tourist.id) {
+      actorRole = "TOURIST";
+    } else {
+      throw new HttpError(403, "No puedes modificar esa reserva");
+    }
+
+    if (booking.status === input.status) {
+      throw new HttpError(409, `La reserva ya está en estado ${booking.status}`);
+    }
+
+    if (actorRole === "TOURIST" && input.status !== "CANCELLED") {
+      throw new HttpError(403, "El turista solo puede cancelar la reserva");
+    }
+
+    if (!transitions[booking.status].includes(input.status)) {
+      throw new HttpError(
+        409,
+        `No se puede cambiar la reserva de ${booking.status} a ${input.status}`,
+      );
+    }
+
+    if (input.status === "COMPLETED" && !booking.touristConfirmedAt) {
+      throw new HttpError(
+        409,
+        "El turista debe confirmar la realización antes de completar",
+      );
+    }
+
+    await setAuditActor(client, user.id, actorRole);
+
+    const updated = await updateBookingStatus(client, booking.id, input.status);
+
+    if (input.status === "CONFIRMED") {
+      await awardEvent(client, {
+        eventType: "BOOKING_CONFIRMED",
+        providerId: booking.providerId,
+        referenceType: "BOOKING",
+        referenceId: booking.id,
+        idempotencyKey: `booking-confirmed:${booking.id}`,
+        payload: {
+          bookingStatus: "CONFIRMED",
+          providerId: booking.providerId,
+          activeSeal: booking.hasActiveSeal,
+        },
+        actorUserId: user.id,
+      });
+    }
+
+    if (input.status === "COMPLETED") {
+      await awardEvent(client, {
+        eventType: "BOOKING_COMPLETED",
+        providerId: booking.providerId,
+        referenceType: "BOOKING",
+        referenceId: booking.id,
+        idempotencyKey: `booking-completed:${booking.id}`,
+        payload: {
+          bookingStatus: "COMPLETED",
+          touristConfirmed: true,
+          providerId: booking.providerId,
+          activeSeal: booking.hasActiveSeal,
+        },
+        actorUserId: user.id,
+      });
+    }
+
+    if (input.status === "CANCELLED" && booking.status === "CONFIRMED") {
+      await reverseEvent(client, {
+        originalIdempotencyKey: `booking-confirmed:${booking.id}`,
+        reversalIdempotencyKey: `booking-confirmed:${booking.id}:reversal`,
+        reason: "Reserva cancelada",
+        actorUserId: user.id,
+      });
+    }
+
+    return updated;
+  });
+}
+
+export async function confirmBookingCompletion(
+  userId: string,
+  bookingId: string,
+) {
+  const tourist = await getTouristByUserId(userId);
+  if (!tourist) {
+    throw new HttpError(404, "Perfil de turista no encontrado");
+  }
+
+  return withTransaction(async (client) => {
+    const booking = await lockBooking(client, bookingId);
+    if (!booking) {
+      throw new HttpError(404, "Reserva no encontrada");
+    }
+    if (booking.touristId !== tourist.id) {
+      throw new HttpError(403, "No puedes confirmar esa reserva");
+    }
+    if (booking.status !== "CONFIRMED") {
+      throw new HttpError(409, "La reserva debe estar confirmada por el prestador");
+    }
+    if (booking.touristConfirmedAt) {
+      throw new HttpError(409, "Ya confirmaste esta reserva");
+    }
+
+    await setAuditActor(client, userId, "TOURIST");
+
+    return confirmTouristCompletion(client, booking.id);
+  });
+}

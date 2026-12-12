@@ -1,8 +1,10 @@
 # API — Fase 1 (Identidad y catálogos)
 
-Backend en Next.js Route Handlers sobre PostgreSQL. Esta versión cubre identidad
-(registro, login, refresh, logout, sesiones, perfil y contraseña) y catálogos base
-(barrios, categorías y anfitriones por barrio).
+Backend en Next.js Route Handlers sobre PostgreSQL. Esta versión cubre identidad,
+onboarding asistido de prestadores, catálogos, prestadores/sellos, reseñas, quejas,
+formalización, reservas y administración/auditoría. El motor de puntos y el bono de
+formalización están mapeados en `docs/BUSINESS-RULES.md` y se implementan después de
+cerrar sus decisiones de negocio.
 
 ## Convenciones
 
@@ -50,15 +52,38 @@ Todas las respuestas de error usan el mismo sobre:
 | `GET` | `/api/v1/auth/sessions` | Bearer | cualquiera | Sesiones activas del usuario |
 | `DELETE` | `/api/v1/auth/sessions/:id` | Bearer | propietario | Revocar una sesión |
 | `POST` | `/api/v1/auth/change-password` | Bearer | cualquiera | Cambiar contraseña y cerrar otras sesiones |
+| `POST` | `/api/v1/auth/claim` | No | — | Reclamar cuenta de prestador con código de un solo uso |
 | `GET` | `/api/v1/providers` | No | — | Buscar prestadores con sello activo |
+| `POST` | `/api/v1/hosts/me/providers` | Bearer | HOST | Registro asistido de prestador (sin email/contraseña) |
 | `GET` | `/api/v1/providers/me` | Bearer | PROVIDER | Perfil propio del prestador |
 | `PATCH` | `/api/v1/providers/me` | Bearer | PROVIDER | Actualizar perfil del prestador |
 | `PUT` | `/api/v1/providers/me/reference-price` | Bearer | PROVIDER | Proponer precio de referencia |
 | `PATCH` | `/api/v1/hosts/me/providers/:providerId/reference-price` | Bearer | HOST | Definir precio de referencia |
 | `POST` | `/api/v1/providers/:id/seals` | Bearer | HOST | Otorgar sello |
 | `PATCH` | `/api/v1/seals/:id/status` | Bearer | HOST | Pausar, reactivar o revocar sello |
+| `GET` | `/api/v1/seals/code/:shortCode` | No | — | Resolver QR/código a prestador |
 | `POST` | `/api/v1/reviews` | Bearer | TOURIST | Calificar por código corto/QR |
 | `GET` | `/api/v1/providers/:id/reviews` | No | — | Reseñas públicas de un prestador |
+| `GET` | `/api/v1/hosts/me/providers` | Bearer | HOST | Panel de prestadores del anfitrión |
+| `GET` | `/api/v1/hosts/me/alerts` | Bearer | HOST | Alertas de calificación |
+| `GET` | `/api/v1/hosts/me/complaints` | Bearer | HOST | Quejas de sus prestadores |
+| `POST` | `/api/v1/complaints` | Bearer | TOURIST/HOST | Crear queja |
+| `PATCH` | `/api/v1/hosts/me/complaints/:id` | Bearer | HOST | Resolver queja |
+| `GET` | `/api/v1/formalization/steps` | No | — | Pasos de formalización |
+| `GET` | `/api/v1/providers/me/formalization` | Bearer | PROVIDER | Progreso de formalización |
+| `PATCH` | `/api/v1/providers/me/formalization/:stepId` | Bearer | PROVIDER | Actualizar paso |
+| `POST` | `/api/v1/bookings` | Bearer | TOURIST | Crear reserva |
+| `GET` | `/api/v1/bookings/me` | Bearer | TOURIST | Reservas del turista |
+| `GET` | `/api/v1/providers/me/bookings` | Bearer | PROVIDER | Reservas del prestador |
+| `PATCH` | `/api/v1/bookings/:id/status` | Bearer | TOURIST/PROVIDER | Cambiar estado de reserva |
+| `POST` | `/api/v1/bookings/:id/confirm` | Bearer | TOURIST | Confirmar realización de la reserva |
+| `GET` | `/api/v1/providers/me/points` | Bearer | PROVIDER | Saldo, nivel y progreso |
+| `GET` | `/api/v1/providers/me/points/transactions` | Bearer | PROVIDER | Libro de movimientos |
+| `GET` | `/api/v1/admin/point-rules` | Bearer | ADMIN/AUDITOR | Reglas de puntos |
+| `POST` | `/api/v1/admin/point-rules` | Bearer | ADMIN | Crear regla versionada |
+| `PATCH` | `/api/v1/admin/point-rules/:id` | Bearer | ADMIN | Activar/desactivar regla |
+| `GET` | `/api/v1/admin/reports` | Bearer | ADMIN/AUDITOR | Indicadores |
+| `GET` | `/api/v1/admin/audit` | Bearer | ADMIN/AUDITOR | Auditoría |
 | `GET` | `/api/v1/catalogs/barrios` | No | — | Barrios activos |
 | `GET` | `/api/v1/catalogs/categorias` | No | — | Categorías de servicio |
 | `GET` | `/api/v1/catalogs/barrios/:id/anfitriones` | No | — | Anfitriones activos de un barrio |
@@ -437,6 +462,137 @@ Sin cuerpo.
 
 ---
 
+## Onboarding asistido
+
+El flujo recomendado para prestadores: el anfitrión los registra en persona o por
+WhatsApp, **sin pedirles email ni contraseña**. El prestador puede reclamar la cuenta
+después con un código de un solo uso.
+
+### `POST /api/v1/hosts/me/providers`
+
+Requiere rol `HOST`. Crea la cuenta y el perfil del prestador bajo el anfitrión
+autenticado.
+
+#### Request
+
+```json
+{
+  "fullName": "Rosa Márquez",
+  "phone": "+573005551111",
+  "neighborhoodId": "c61c069a-09c4-4a85-a1b8-acd4a1f83cd0",
+  "categoryId": "0483a099-0593-495f-8ada-6fa62f5c6717",
+  "businessName": "Rosa tours",
+  "shortDescription": "Caminata por Bocagrande",
+  "policyVersion": "2026-01",
+  "referencePrice": { "amountCop": 45000 }
+}
+```
+
+| Campo | Regla |
+|---|---|
+| `fullName` | 2–150 caracteres |
+| `phone` | Obligatorio, 5–32 caracteres, único |
+| `neighborhoodId` | Barrio activo que el anfitrión cubra |
+| `categoryId` | Opcional; debe existir |
+| `businessName` | 1–200 caracteres |
+| `shortDescription` | Opcional, máximo 1000 |
+| `policyVersion` | Versión de la política de datos autorizada por el prestador |
+| `referencePrice` | Opcional; el anfitrión la define con el prestador |
+
+#### Respuesta `201`
+
+```json
+{
+  "provider": {
+    "id": "55c06a03-4fbc-4d0a-918c-372746468eac",
+    "businessName": "Rosa tours",
+    "status": "PENDING_ENDORSEMENT",
+    "referencePrice": {
+      "amountCop": 45000,
+      "unit": "por persona",
+      "definedByHostId": "6b8b7313-bc6e-4cfb-a55c-48081e2e5b6b",
+      "validFrom": "2026-12-11T23:53:40.767Z"
+    },
+    "seal": null
+  },
+  "claim": {
+    "token": "N9YWGKaCF00iPmD2B0CHFFWn7DVzBl2q",
+    "expiresAt": "2026-12-18T23:54:20.148Z"
+  }
+}
+```
+
+- El `claim.token` **se devuelve una sola vez**. En la base solo queda su hash.
+- Dura 7 días y sirve para un único reclamo.
+- La cuenta se crea sin email ni `password_hash`; solo con teléfono.
+- Se registra un consentimiento de datos con `user_agent = assisted-by-host:<hostId>`.
+- El prestador **no necesita reclamar la cuenta** para tener sello, aparecer en la
+  búsqueda o recibir calificaciones.
+- La respuesta del perfil incluye el precio si se envió.
+
+#### Errores
+
+| Código | Cuándo |
+|---|---|
+| `400` | Body inválido, barrio inactivo, categoría inexistente o datos relacionados inválidos |
+| `401` | Sesión inválida |
+| `403` | Sin rol `HOST` o el anfitrión no cubre ese barrio |
+| `404` | Perfil de anfitrión inexistente |
+| `409` | Ya existe una cuenta con ese teléfono |
+
+> El alta deja al prestador en `PENDING_ENDORSEMENT`. El sello se otorga después con
+> `POST /providers/:id/seals`, cuando el anfitrión avala la capacitación.
+
+---
+
+### `POST /api/v1/auth/claim`
+
+Público. El prestador reclama la cuenta creada por el anfitrión, define su email y
+contraseña, y recibe tokens listos para usar.
+
+#### Request
+
+```json
+{
+  "token": "N9YWGKaCF00iPmD2B0CHFFWn7DVzBl2q",
+  "email": "rosa@example.com",
+  "password": "rosa-clave-12345"
+}
+```
+
+#### Respuesta `200`
+
+Mismo formato que el login, más `providerId`:
+
+```json
+{
+  "tokenType": "Bearer",
+  "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
+  "expiresIn": 900,
+  "refreshToken": "VLhxQy-Fdlh-iG4VbAJJUe...",
+  "refreshExpiresIn": 2592000,
+  "user": {
+    "id": "f6977388-6a43-4b23-a7cb-5ef18f7d9d92",
+    "fullName": "Rosa Márquez",
+    "email": "rosa@example.com",
+    "phone": "+573005551111",
+    "roles": ["PROVIDER"]
+  },
+  "providerId": "55c06a03-4fbc-4d0a-918c-372746468eac"
+}
+```
+
+#### Errores
+
+| Código | Cuándo |
+|---|---|
+| `400` | Token, email o contraseña inválidos |
+| `404` | Token inexistente |
+| `409` | Token ya usado, cuenta ya reclamada o email ya registrado |
+| `410` | Token expirado |
+
+---
+
 ## `GET /api/v1/catalogs/barrios`
 
 Público. Devuelve solo barrios activos, ordenados por ciudad y nombre.
@@ -802,6 +958,49 @@ revocado no se puede reactivar.
 
 ---
 
+### `GET /api/v1/seals/code/:shortCode`
+
+Público. Resuelve el código del cartel/QR al prestador. Es el endpoint que usa la
+pantalla de calificación cuando el turista escanea el QR o escribe el código corto.
+
+Solo devuelve prestadores con sello `ACTIVE`; si está pausado o revocado responde
+`404`.
+
+#### Parámetros de ruta
+
+| Parámetro | Regla |
+|---|---|
+| `shortCode` | 4–12 caracteres alfanuméricos; se normaliza a mayúsculas |
+
+#### Respuesta `200`
+
+```json
+{
+  "providerId": "55c06a03-4fbc-4d0a-918c-372746468eac",
+  "neighborhoodId": "c61c069a-09c4-4a85-a1b8-acd4a1f83cd0",
+  "neighborhood": "Bocagrande",
+  "businessName": "Rosa tours",
+  "shortDescription": "Caminata por Bocagrande",
+  "category": "Tours a pie",
+  "shortCode": "61247B",
+  "referencePrice": 45000,
+  "priceUnit": "por persona",
+  "avgRating": 0,
+  "reviewCount": 0
+}
+```
+
+No expone email, teléfono ni id del usuario.
+
+#### Errores
+
+| Código | Cuándo |
+|---|---|
+| `400` | Código con formato inválido |
+| `404` | Código inexistente o sello no activo |
+
+---
+
 ## Reseñas
 
 ### `POST /api/v1/reviews`
@@ -917,6 +1116,161 @@ expone el correo ni el id del turista.
 
 ---
 
+## Reservas
+
+### `POST /api/v1/bookings`
+
+Requiere rol `TOURIST`. Crea una solicitud de reserva para un prestador con sello
+`ACTIVE`.
+
+```json
+{
+  "providerId": "af91d619-f701-4da6-88a5-d6bda3de143b",
+  "requestedFor": "2026-12-13",
+  "peopleCount": 2
+}
+```
+
+- `requestedFor` no puede ser anterior a hoy (Bogotá).
+- `peopleCount` entre 1 y 50.
+- El prestador debe tener sello activo.
+- No se puede reservar el propio servicio.
+
+#### Respuesta `201`
+
+```json
+{
+  "id": "06b5ccd2-6f0b-4d39-937c-f900e64ff7dd",
+  "touristId": "02ec7809-db42-40af-a54b-b7fba30c285b",
+  "providerId": "af91d619-f701-4da6-88a5-d6bda3de143b",
+  "requestedFor": "2026-12-13",
+  "peopleCount": 2,
+  "status": "REQUESTED",
+  "requestedAt": "2026-12-12T00:40:00.000Z",
+  "respondedAt": null,
+  "touristConfirmedAt": null,
+  "completedAt": null,
+  "cancelledAt": null,
+  "businessName": "Rosa puntos"
+}
+```
+
+### `PATCH /api/v1/bookings/:id/status`
+
+Requiere `TOURIST` o `PROVIDER` propietario.
+
+| Desde | Hacia | Quién |
+|---|---|---|
+| `REQUESTED` | `CONFIRMED` / `REJECTED` | Prestador |
+| `REQUESTED` / `CONFIRMED` | `CANCELLED` | Turista o prestador |
+| `CONFIRMED` | `COMPLETED` | Prestador, solo con confirmación del turista |
+
+- Al confirmar se emite `BOOKING_CONFIRMED` (si hay regla activa).
+- Al completar se emite `BOOKING_COMPLETED`.
+- Si se cancela una reserva confirmada, se crea un `REVERSAL` de los puntos de
+  confirmación.
+
+### `POST /api/v1/bookings/:id/confirm`
+
+Requiere rol `TOURIST` propietario. Marca `tourist_confirmed_at`. Es obligatorio antes
+de que el prestador pueda completar.
+
+### `GET /api/v1/bookings/me` / `GET /api/v1/providers/me/bookings`
+
+Listados paginados de reservas del turista y del prestador. Filtro `status`, `limit`,
+`offset`.
+
+---
+
+## Puntos
+
+El motor recibe eventos de dominio y otorga puntos según una regla activa y versionada.
+No acepta puntos enviados por el cliente.
+
+- `point_rules`: reglas por `event_type`, versión y condiciones.
+- `domain_events`: evento + idempotencia.
+- `point_transactions`: libro inmutable; `points` con signo.
+- `provider_point_balances`: saldo materializado y nivel.
+- `saldo = suma de movimientos`.
+- Un evento repetido no duplica (`idempotency_key` único).
+
+**Eventos iniciales:** `BOOKING_CONFIRMED` (40) y `BOOKING_COMPLETED` (100). El resto
+(`PROVIDER_PROFILE_COMPLETED`, `PROVIDER_PUBLISHED`, `REVIEW_RECEIVED`,
+`TRAINING_MODULE_COMPLETED`, etc.) se conecta sobre la misma base.
+
+> No hay reglas por defecto. Un administrador debe crearlas. Si no existe regla activa,
+> la reserva sigue funcionando pero no otorga puntos.
+
+### `POST /api/v1/admin/point-rules`
+
+Requiere `ADMIN`.
+
+```json
+{
+  "eventType": "BOOKING_COMPLETED",
+  "points": 100,
+  "conditions": { "requiresTouristConfirmation": true },
+  "limits": { "perDay": 1 },
+  "activate": true
+}
+```
+
+- `version` es opcional; si no se envía, se calcula la siguiente.
+- Si `activate` es `true`, desactiva la regla activa anterior del mismo evento.
+- `conditions` disponibles: `requiresActiveSeal`, `requiresTouristConfirmation`,
+  `requiresBookingStatus`, `minAmountCop`.
+- `limits` disponibles: `perDay`, `perMonth`.
+
+### `GET /api/v1/admin/point-rules`
+
+`ADMIN`/`AUDITOR`. Filtros: `eventType`, `active`, `limit`, `offset`.
+
+### `PATCH /api/v1/admin/point-rules/:id`
+
+Requiere `ADMIN`. Body `{ "active": true | false }`. Activar una versión desactiva las
+demás del mismo evento.
+
+### `GET /api/v1/providers/me/points`
+
+Requiere `PROVIDER`.
+
+```json
+{
+  "providerId": "af91d619-f701-4da6-88a5-d6bda3de143b",
+  "balance": 140,
+  "lifetimeEarned": 140,
+  "lifetimeRedeemed": 0,
+  "level": null,
+  "nextLevel": null,
+  "progressToNextLevel": null
+}
+```
+
+Si existen niveles, devuelve el nivel actual, el siguiente y el porcentaje de avance.
+
+### `GET /api/v1/providers/me/points/transactions`
+
+Requiere `PROVIDER`. Devuelve el libro paginado:
+
+```json
+{
+  "total": 2,
+  "items": [
+    {
+      "id": "...",
+      "eventType": "BOOKING_COMPLETED",
+      "movementType": "EARN",
+      "points": 100,
+      "referenceType": "BOOKING",
+      "referenceId": "06b5ccd2-...",
+      "createdAt": "2026-12-12T00:41:00.000Z"
+    }
+  ]
+}
+```
+
+---
+
 ## Autorización por rol
 
 No hay `middleware.ts`: en Next.js 16 ese archivo está deprecado y pasó a `proxy.ts`,
@@ -961,6 +1315,8 @@ transacción para que los triggers de auditoría registren al actor.
 
 ## Fuera de esta fase
 
-Reservas, quejas, formalización, administración y reportes todavía no tienen
-endpoints. La asignación de roles `ADMIN`/`AUDITOR` se hace por seed o SQL hasta que
-exista el módulo de administración.
+El **núcleo de puntos** ya está implementado: reglas versionadas, eventos con
+idempotencia, libro inmutable, saldo y consulta de movimientos. Faltan:
+niveles/insignias/retos administrables, recompensas y canjes, bono de formalización,
+comisiones, chat/recomendaciones y notificaciones. La lógica está mapeada en
+`docs/BUSINESS-RULES.md` y las tablas en `docs/DATA-MODEL.md`.

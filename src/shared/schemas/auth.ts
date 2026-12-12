@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const passwordSchema = z
+export const passwordSchema = z
   .string()
   .min(12, "La contraseña debe tener al menos 12 caracteres")
   .refine((password) => new TextEncoder().encode(password).length <= 72, {

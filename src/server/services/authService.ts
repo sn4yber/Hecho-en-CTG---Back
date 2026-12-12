@@ -46,7 +46,7 @@ export interface AuthResponse {
   user: AuthUser;
 }
 
-function buildAuthResponse(
+export function buildAuthResponse(
   user: AuthUser,
   accessToken: string,
   refreshToken: string,

@@ -323,7 +323,7 @@ export async function replaceReferencePrice(
   };
 }
 
-interface PublicProviderRow {
+interface PublicProviderBaseRow {
   providerId: string;
   neighborhoodId: string;
   neighborhood: string;
@@ -335,7 +335,26 @@ interface PublicProviderRow {
   priceUnit: string | null;
   avgRating: string;
   reviewCount: string;
+}
+
+interface PublicProviderRow extends PublicProviderBaseRow {
   total: string;
+}
+
+function mapPublicProvider(row: PublicProviderBaseRow): PublicProviderItem {
+  return {
+    providerId: row.providerId,
+    neighborhoodId: row.neighborhoodId,
+    neighborhood: row.neighborhood,
+    businessName: row.businessName,
+    shortDescription: row.shortDescription,
+    category: row.category,
+    shortCode: row.shortCode,
+    referencePrice: row.referencePrice === null ? null : Number(row.referencePrice),
+    priceUnit: row.priceUnit,
+    avgRating: Number(row.avgRating),
+    reviewCount: Number(row.reviewCount),
+  };
 }
 
 export async function listPublicProviders(
@@ -372,18 +391,30 @@ export async function listPublicProviders(
 
   return {
     total: result.rows[0] ? Number(result.rows[0].total) : 0,
-    items: result.rows.map((row) => ({
-      providerId: row.providerId,
-      neighborhoodId: row.neighborhoodId,
-      neighborhood: row.neighborhood,
-      businessName: row.businessName,
-      shortDescription: row.shortDescription,
-      category: row.category,
-      shortCode: row.shortCode,
-      referencePrice: row.referencePrice === null ? null : Number(row.referencePrice),
-      priceUnit: row.priceUnit,
-      avgRating: Number(row.avgRating),
-      reviewCount: Number(row.reviewCount),
-    })),
+    items: result.rows.map(mapPublicProvider),
   };
+}
+
+export async function getPublicProviderByShortCode(
+  shortCode: string,
+): Promise<PublicProviderItem | null> {
+  const result = await getDbPool().query<PublicProviderBaseRow>(
+    `SELECT v.provider_id AS "providerId",
+            v.neighborhood_id AS "neighborhoodId",
+            v.neighborhood,
+            v.business_name AS "businessName",
+            v.short_description AS "shortDescription",
+            v.category,
+            v.short_code AS "shortCode",
+            v.reference_price AS "referencePrice",
+            v.price_unit AS "priceUnit",
+            v.avg_rating AS "avgRating",
+            v.review_count AS "reviewCount"
+       FROM v_provider_public v
+      WHERE v.short_code = $1`,
+    [shortCode],
+  );
+
+  const row = result.rows[0];
+  return row ? mapPublicProvider(row) : null;
 }
