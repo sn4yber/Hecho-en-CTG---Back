@@ -9,6 +9,30 @@ de cómo esté implementado. Marca tres cosas:
 
 ---
 
+## 0. North Star
+
+**Qué somos:** la plataforma que ayuda a prestadores turísticos informales a ser
+visibles y confiables desde el día 1, y los acompaña a formalizarse. No somos un
+directorio de formales ni una herramienta de control, impuestos o multas.
+
+**El fin es la formalización.** El sello, el precio de referencia, los puntos, los
+canjes, la capacitación, la visibilidad y el bono son medios para que un prestador
+informal se formalice, venda más a precios justos y el turista confíe.
+
+- La formalización es **voluntaria**: nunca se bloquea el sello, la búsqueda ni las
+  reservas.
+- El éxito se mide por **prestadores formalizados** con ventas y calificaciones
+  sostenidas, no por puntos emitidos ni sellos otorgados.
+- El turista debe ver dos señales: **Sello Local** (confianza del barrio) y
+  **Formalizado** (RNT/Cámara verificados).
+- El bono de formalización es el **beneficio principal**; el catálogo de canjes es
+  complementario.
+- La ruta de 7 etapas y el acompañamiento están en `docs/FORMALIZATION-JOURNEY.md`.
+- La escalera de posicionamiento (score, escalones, ranking) está implementada en
+  `v_provider_positioning`; **la formalización no salta escalones**.
+
+---
+
 ## 1. Actores y permisos
 
 | Acción | TOURIST | PROVIDER | HOST | ADMIN | AUDITOR |
@@ -289,15 +313,29 @@ recomendación es que solo un `ADMIN` pueda revertirlo con justificación.
 - El reporte cuenta pasos hechos y prestadores con todos los pasos `DONE`.
 - RNT con costo 0 (es gratuito).
 
+**Ruta y acompañamiento**
+La ruta de 7 etapas (reconocido → activo → consciente → preparación → RNT cargado →
+formalizado → caso de éxito), los disparadores, canales, topes y el caso de éxito están
+en `docs/FORMALIZATION-JOURNEY.md`. Regla central: la formalización es **voluntaria**;
+el sistema recuerda y el anfitrión acompaña, nunca obliga.
+
+**Estado:** ruta, transiciones, RNT, estado público, capacitación progresiva, casos de
+éxito y bono con presupuesto ya implementados. Falta el motor de recordatorios/nudges.
+
 **Decisiones abiertas**
 - **P0:** ¿el prestador se autovalida o un verificador valida? Hoy se autovalida.
   Recomendación: para la demo, autovaloración con evidencia; para producción, validación
   por `HOST`/`ADMIN`.
+- **P0:** cadencia y canales de recordatorio (propuesto: WhatsApp principal, máx. 2 al
+  mes, día 7/30/60/90 y disparadores por evento).
+- **P0:** puntos por completar datos del negocio y por subir el RNT (propuesto: 50 y
+  100 al verificar).
 - **P1:** ¿el anfitrión ve el progreso de sus prestadores? Hoy no en el panel.
   Recomendación: incluirlo en el detalle del prestador.
 - **P1:** costos y tiempos reales de Cámara de Comercio y acompañamiento. Hoy nulos
   (solo RNT = 0). Los completa el líder del proyecto.
 - **P1:** ¿se puede revertir un `DONE`? Recomendación: solo `ADMIN` con nota.
+- **P1:** consentimiento explícito para usar el caso de éxito en mensajes a pares.
 
 ### 4.10 Reservas
 
@@ -356,24 +394,43 @@ recomendación es que solo un `ADMIN` pueda revertirlo con justificación.
 
 #### Comisión
 
-- Se causa por **reserva o servicio completado**, no por registrarse ni por publicar.
-- Tasa propuesta: **5–10%** (por definir).
-- ¿Quién la paga? Propuesta: el prestador, descontada del valor del servicio.
-  Alternativa: el turista la paga aparte.
-- Base de cálculo: precio de referencia o monto acordado. Hoy `bookings` no guarda monto;
-  habría que agregarlo.
+**Modelo:** el turista paga el precio total al prestador; el prestador paga a la
+plataforma una comisión baja por servicio completado. El turista **no ve** la comisión.
+
+- Se causa solo si la reserva/servicio se completa (`BOOKING_COMPLETED`).
+- La paga el **prestador**, no el turista.
+- Base: monto total acordado (`bookings.amount_cop`), no el precio de referencia si
+  difiere.
+- **Tasa piloto: 5% base y 3% para formalizados.** La formalización baja la comisión;
+  no la sube.
+- Ejemplo: reserva de **8.000 COP**; informal 5% = **400**, neto **7.600**; formalizado
+  3% = **240**, neto **7.760**.
+- Si son 2 personas a 8.000: total **16.000**; informal **800**, neto **15.200**;
+  formalizado **480**, neto **15.520**.
+- La tasa se aplica al momento de completar: una venta antes de formalizarse queda al 5%;
+  las ventas después del RNT activo quedan al 3%.
+- El turista solo ve el precio total; no se le agrega comisión.
+- El prestador ve en su panel: bruto, comisión y neto.
+- Sin pago en línea: el turista paga al prestador en el destino, lo que reduce el miedo
+  a pagar de una. La plataforma registra la comisión como obligación y la factura/cobra
+  según el acuerdo.
+- Si se cancela o no se completa: **no hay comisión**.
 - Destino: operación de la plataforma y fondo de formalización.
-- En el prototipo no hay pagos en línea: la comisión se registra como evento/ledger, no
-  como cobro real.
+- Riesgo operativo: si el turista paga directo, la plataforma debe cobrar la comisión
+  por factura periódica, saldo prepago o retención. Definir el mecanismo.
+- Revisión legal/tributaria: contrato con el prestador, facturación, IVA/retención.
+- La comisión sola no sostiene la plataforma con tickets de 8.000; el ingreso principal
+  debe ser la licencia del anfitrión o el programa público. La comisión es un fee
+  transaccional bajo.
 
 ---
 
 ### 4.13 Motor de gamificación
 
 **Estado:** el núcleo ya está implementado: reglas versionadas, `domain_events`,
-libro inmutable, saldo materializado, consulta de movimientos y eventos
-`BOOKING_CONFIRMED`/`BOOKING_COMPLETED` con reverso. Faltan niveles/insignias/retos
-administrables, canjes y bono.
+libro inmutable, saldo materializado, consulta de movimientos, eventos
+`BOOKING_CONFIRMED`/`BOOKING_COMPLETED` con reverso y capacitación progresiva con
+puntos. Faltan niveles/insignias/retos administrables.
 
 El motor **no depende de HTTP**: recibe eventos de dominio emitidos por los servicios
 (reservas, reseñas, sellos, capacitación) y decide si otorga puntos.
@@ -384,13 +441,13 @@ El motor **no depende de HTTP**: recibe eventos de dominio emitidos por los serv
 |---|---|---|---|---|
 | `PROVIDER_PROFILE_COMPLETED` | 50 | Perfil validado (campos mínimos + consentimiento + aval) | `providers` | `profile:<providerId>:v1` |
 | `PROVIDER_PUBLISHED` | 30 | “Servicio publicado/aprobado” | `seals` con sello `ACTIVE` | `publish:<sealId>` |
-| `INQUIRY_ANSWERED` | 10 | Interacción auténtica y dentro de límites | `conversations`/`messages` (**no existe hoy**) | `inquiry:<conversationId>:first-response` |
+| `INQUIRY_ANSWERED` | 10 | Primera respuesta auténtica del prestador en la conversación | `conversations`/`messages` | `inquiry:<conversationId>:first-response` |
 | `FAST_RESPONSE` | +5 | Bonificación por consulta respondida dentro de X horas | `messages` (**no existe hoy**) | `fast:<conversationId>` |
 | `BOOKING_CONFIRMED` | 40 | Reserva única confirmada | `bookings` → `CONFIRMED` | `booking-confirmed:<bookingId>` |
 | `BOOKING_COMPLETED` | 100 | Confirmación del turista o evidencia válida | `bookings` → `COMPLETED` con confirmación | `booking-completed:<bookingId>` |
 | `REVIEW_RECEIVED` | 20 | Asociada a una reserva real | `reviews` con `booking_id` | `review:<reviewId>` |
 | `RECOMMENDATION_RECEIVED` | 30 | Validada y sujeta a controles | `recommendations` (**no existe hoy**) | `recommendation:<recommendationId>` |
-| `TRAINING_MODULE_COMPLETED` | 30 | Módulo completado (progresivo) | `provider_training_progress` (**no existe hoy**) | `training:<providerId>:<moduleId>` |
+| `TRAINING_MODULE_COMPLETED` | 30 | Módulo completado (progresivo) | `provider_training_progress` | `training:<providerId>:<moduleId>` |
 | `SEAL_MAINTAINED` | 50 | Sello activo durante X meses (opcional) | `seals` + tiempo | `seal-maintained:<sealId>:<periodo>` |
 
 **No elegibles:** mensajes sueltos, autocalificaciones, reseñas sin reserva, ediciones
@@ -501,6 +558,15 @@ canjean beneficios y ejecutan el bono. El detalle de tablas e invariantes está 
 
 ### 4.14 Beneficios y bono de formalización
 
+**Estado:** catálogo de beneficios, canje, aprobación, entrega, cancelación, reverso y
+el flujo completo del bono de formalización con presupuesto ya están implementados.
+El bono es único por prestador y la aprobación revalida elegibilidad, puntos y
+presupuesto en la misma transacción.
+
+**El bono de formalización es el beneficio principal**; los demás canjes son
+complementarios. El fin del programa es que el prestador se formalice, no que acumule
+puntos ni canjee materiales.
+
 #### Catálogo y canje
 
 - `rewards`: nombre, puntos requeridos, tipo, activo, stock, presupuesto.
@@ -582,7 +648,7 @@ Salidas laterales: `REJECTED` (verificador/admin) y `CANCELLED` (prestador/admin
 
 | Parámetro | Valor propuesto |
 |---|---|
-| Comisión por servicio completado | 5–10% |
+| Comisión por servicio completado | 5% base / 3% formalizado |
 | Puntos por perfil completo | 50 (una vez) |
 | Puntos por servicio publicado/sello | 30 (una vez por sello) |
 | Puntos por consulta respondida | 10 |
@@ -591,24 +657,29 @@ Salidas laterales: `REJECTED` (verificador/admin) y `CANCELLED` (prestador/admin
 | Puntos por servicio completado | 100 (con confirmación del turista) |
 | Puntos por calificación válida | 20 (solo con reserva) |
 | Puntos por recomendación validada | 30 |
-| Puntos por módulo de capacitación | 30 |
+| Puntos por módulo de capacitación | 30 base; el módulo define su recompensa (100/150 en el seed) |
 | Mínimo de puntos para bono | 500 |
-| Antigüedad mínima | 90 días |
+| Antigüedad mínima | 0 en piloto; configurable (recomendado 90 días) |
 | Servicios completados mínimos | 3 |
-| Tope del bono | por definir |
-| Presupuesto por periodo | por definir |
+| Monto del bono piloto | 150.000 COP fijo (configurable) |
+| Presupuesto piloto | 5.000.000 COP para 2026 |
+| Capacitación para el bono | No exigida por defecto; configurable |
 | Ventana de reincidencia RN-04 | 180 días |
 | Tope de puntos por mes | por definir |
 
 #### Decisiones abiertas
 
-- **P0:** ¿la comisión la paga el prestador o el turista? ¿Sobre qué monto?
-- **P0:** ¿el bono es monto fijo, porcentaje o reembolso con tope?
+- ~~**P0:** ¿la comisión la paga el prestador o el turista?~~ **Resuelto:** la paga el
+  prestador, solo al completar, sobre el total; 5% base y 3% formalizado.
+- ~~**P0:** ¿el bono es monto fijo, porcentaje o reembolso con tope?~~ **Resuelto para
+  el piloto:** monto fijo de 150.000 COP, configurable.
 - **P0:** ¿qué define “ingresos” para elegibilidad? (promedio mensual, ventas, núcleo
   familiar, UVT/SMMLV)
-- **P0:** ¿la capacitación es requisito del bono? (propuesto: sí)
-- **P0:** ¿se incluyen conversaciones/mensajes y recomendaciones en la primera versión?
-  Si no, se retiran `INQUIRY_ANSWERED`, `FAST_RESPONSE` y `RECOMMENDATION_RECEIVED`.
+- ~~**P0:** ¿la capacitación es requisito del bono?~~ **Resuelto:** no por defecto; es
+  progresiva y configurable. Se puede exigir con `requiresTraining=true`.
+- **Resuelto para la v1:** conversaciones turista-prestador sí entran, con
+  `INQUIRY_ANSWERED` en la primera respuesta del prestador. Recomendaciones y
+  `FAST_RESPONSE` quedan para después.
 - **P0:** ¿los puntos por reseña exigen reserva completada? (recomendado: sí).
 - **P1:** ¿los puntos caducan? (propuesto: no, o 12 meses)
 - **P1:** ¿se pueden canjear puntos por varios beneficios o solo uno?
@@ -645,10 +716,12 @@ Salidas laterales: `REJECTED` (verificador/admin) y `CANCELLED` (prestador/admin
 4. Reingreso de prestador revocado: solo con aprobación de `ADMIN` (recomendado).
 5. Cierre de reserva: con confirmación del turista (recomendado).
 6. “Servicio publicado”: ¿se mapea al sello del prestador o se agrega tabla `services`?
-7. Conversaciones y recomendaciones: ¿entran en la v1? Si no, se retiran
-   `INQUIRY_ANSWERED`, `FAST_RESPONSE` y `RECOMMENDATION_RECEIVED`.
+7. ~~Conversaciones y recomendaciones~~ **Resuelto:** conversaciones sí entran en la
+   v1 con `INQUIRY_ANSWERED`; recomendaciones y `FAST_RESPONSE` quedan para después.
 8. Puntos por reseña: ¿solo con reserva completada? (recomendado: sí).
-9. Comisión: ¿quién la paga, sobre qué monto y qué porcentaje?
+9. ~~Comisión~~ **Resuelto:** **5% base y 3% formalizado**, sobre el total, pagada por
+   el prestador; el turista no la ve. Falta el mecanismo de cobro (factura periódica,
+   prepago o retención).
 10. Bono de formalización: monto, ingresos elegibles, presupuesto y quién paga.
 11. Puntos del bono: ¿reservar al aprobar y consumir al pagar? (recomendado: sí).
 12. Mecanismo de pago del bono: transferencia, reembolso, voucher o pago al proveedor.
@@ -713,6 +786,9 @@ vaya a ajustar sin desplegar:
 La base funcional ya cubre el flujo completo: **anfitrión registra y avala → prestador
 aparece con sello y precio → turista encuentra, califica y reserva → anfitrión pausa o
 revoca → todo queda auditado**. La capacitación dejó de ser un peaje: es progresiva y
-desbloquea beneficios. Las decisiones que faltan ya no son de código, son de negocio:
-publicación del precio, escalamiento de quejas, reingreso, cierre de reservas y, sobre
-todo, el modelo de valor: **comisión, puntos y bono de formalización**.
+desbloquea beneficios. Pero el fin no es el sello ni los puntos: **el fin es la
+formalización**. El sello, los puntos, los canjes y la visibilidad son medios para que
+el prestador suba su RNT, venda más a precios justos y el turista confíe. Las decisiones
+que faltan son de negocio: publicación del precio, escalamiento de quejas, reingreso,
+cierre de reservas y, sobre todo, el modelo de valor: **comisión, puntos y bono de
+formalización**.

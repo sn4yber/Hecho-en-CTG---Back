@@ -4,7 +4,12 @@ Esquema centralizado en PostgreSQL. La migración que añade el motor de gamific
 beneficios, bono, capacitación, chat, recomendaciones, RNT y comisiones es:
 
 - `db/patches/2026-12-12-centralized-gamification.sql`
+- `db/patches/2026-12-12-formalization-journey.sql`
+- `db/patches/2026-12-12-positioning.sql`
 - `db/patches/2026-12-12-provider-invitations.sql`
+- `db/patches/2026-12-12-reward-redemption-idempotency.sql`
+- `db/patches/2026-12-12-conversations-services.sql`
+- `db/patches/2026-12-12-tourist-onboarding.sql`
 - `db/patches/2026-12-11-auth-sessions.sql`
 - `db/patches/2026-12-11-audit-redact-password-hash.sql`
 
@@ -13,8 +18,18 @@ Semillas actuales (configuración, no datos de demo):
 - `db/seeds/superadmin.sql`
 - `db/seeds/system-settings.sql`
 - `db/seeds/formalization-steps.sql`
+- `db/seeds/positioning.sql`
+- `db/seeds/commission-settings.sql`
+- `db/seeds/training-modules.sql`
+- `db/seeds/point-rules.sql`
+- `db/seeds/formalization-grant.sql`
 
 ## Convenciones
+
+> **El fin del modelo es la formalización.** `formalization_steps`,
+> `provider_formalization_progress`, `rnt_records`, `verification_events` y
+> `formalization_grants` son el núcleo. `rewards`, `reward_redemptions`, `levels`,
+> `badges` y `challenges` son medios complementarios para sostener la ruta.
 
 - IDs UUID; fechas `timestamptz`; montos `numeric` en COP.
 - Enums de PostgreSQL para estados.
@@ -31,7 +46,7 @@ Semillas actuales (configuración, no datos de demo):
 |---|---|
 | `users` | Cuenta, email/teléfono, hash, estado |
 | `user_roles` | Roles (`ADMIN`, `HOST`, `PROVIDER`, `TOURIST`, `AUDITOR`) |
-| `tourists` | Perfil del turista |
+| `tourists` | Perfil del turista: país, documento, viaje, contacto de emergencia y consentimiento de trazabilidad |
 | `data_consents` | Consentimiento de datos (inmutable) |
 | `auth_sessions` | Sesiones + refresh token hasheado |
 | `security_events` | Eventos de seguridad (inmutable) |
@@ -56,9 +71,11 @@ Semillas actuales (configuración, no datos de demo):
 | `seal_events` | Historial de sello (inmutable) |
 | `provider_status_history` | Historial de estado (inmutable) |
 | `reference_prices` | Precio vigente e histórico |
+| `provider_services` | Oferta concreta: nombre, precio y unidad |
 
-> En Sello Local el prestador **es la unidad de servicio**. No existe tabla `services`;
-> “servicio publicado” se mapea a sello activo.
+> El prestador sigue siendo la unidad de servicio y el sello activo lo publica. La
+> tabla `provider_services` es una capa opcional para que el prestador detalle sus
+> ofertas sin reemplazar el sello.
 
 ### Interacción turística
 
@@ -78,9 +95,15 @@ Semillas actuales (configuración, no datos de demo):
 |---|---|
 | `formalization_steps` | Pasos CIIU → Cámara → RNT → oferta formal |
 | `provider_formalization_progress` | Progreso por prestador/paso |
-| `rnt_records` | Historial del RNT y su estado |
+| `rnt_records` | Historial del RNT, estado, fechas y `document_id` |
 | `verification_events` | Verificaciones de documentos/procesos (inmutable) |
 | `documents` | Metadatos de soportes en almacenamiento privado |
+| `provider_journey` | Etapa actual de la ruta y próxima acción |
+| `journey_events` | Transiciones de etapa con actor (inmutable) |
+| `success_cases` | Testimonio autorizado, métricas antes/después y publicación |
+
+La vista `v_provider_public` expone `formalization_status` (`FORMALIZED`, `IN_PROCESS`,
+`NOT_FORMALIZED`) para que el turista distinga el Sello Local del Formalizado.
 
 ### Capacitación progresiva
 
@@ -100,6 +123,26 @@ Semillas actuales (configuración, no datos de demo):
 | `levels` | Niveles por puntos históricos |
 | `badges` / `provider_badges` | Insignias y logros |
 | `challenges` / `provider_challenge_progress` | Retos y avance |
+
+### Posicionamiento
+
+| Tabla/vista | Propósito |
+|---|---|
+| `scoring_config` | Pesos, prior bayesiano y mínimos del score |
+| `provider_tiers` | Escalones y requisitos (Primer Escalón → Gloria) |
+| `provider_tier_history` | Cambios de escalón (inmutable) |
+| `v_provider_metrics` | Ventas, ingresos, reseñas, quejas y formalización |
+| `v_provider_positioning` | Score, componentes, escalón y ranking |
+
+`neighborhoods` incorpora `locality`, `zone_type` y `beach_zone`.
+`service_categories` incorpora `group_code` y `requires_rnt` para diferenciar
+actividades formales y oficios de playa.
+
+## Invariante de la escalera
+
+Nadie salta la escalera: un prestador formalizado empieza en el Primer Escalón y debe
+cumplir ventas, reseñas, tiempo y cero quejas. La formalización suma +15 al score y da
+badge, pero **no otorga Mirador ni Gloria automáticos**.
 
 ### Beneficios y bono
 
@@ -163,10 +206,13 @@ Semillas actuales (configuración, no datos de demo):
 
 ## Siguiente paso técnico
 
-Con el esquema listo, faltan los endpoints y servicios del motor:
+El esquema y los servicios del motor ya están implementados:
 
 1. Emisión de eventos de dominio desde reservas, reseñas, sellos y capacitación.
 2. Evaluación de reglas, idempotencia y libro de puntos.
-3. Saldo/niveles/insignias/retos.
-4. Catálogo de beneficios y canje.
+3. Saldo y nivel; faltan insignias/retos administrables.
+4. Catálogo de beneficios, canje y reverso.
 5. Solicitud, revisión, aprobación, pago y cierre del bono con control presupuestal.
+
+Pendiente para después del piloto: recordatorios/nudges, chat/recomendaciones,
+insignias/retos, liquidación de comisiones y datos de demo.

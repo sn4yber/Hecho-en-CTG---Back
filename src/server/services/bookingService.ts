@@ -16,6 +16,7 @@ import {
 import { getProviderProfileByUserId } from "@/server/repositories/providerRepository";
 import { getTouristByUserId } from "@/server/repositories/reviewRepository";
 import { awardEvent, reverseEvent } from "@/server/services/pointService";
+import { recordCommissionForBooking } from "@/server/services/commissionService";
 import type {
   BookingListQueryInput,
   BookingStatusInput,
@@ -60,6 +61,13 @@ export async function createBookingForTourist(
     throw new HttpError(409, "El prestador no tiene un sello activo");
   }
 
+  const amountCop =
+    input.amountCop ??
+    (provider.referencePrice !== null &&
+    (provider.referencePriceUnit ?? "por persona") === "por persona"
+      ? Math.round(provider.referencePrice * input.peopleCount * 100) / 100
+      : null);
+
   const booking = await withTransaction(async (client) => {
     await setAuditActor(client, userId, "TOURIST");
 
@@ -68,6 +76,7 @@ export async function createBookingForTourist(
       providerId: provider.id,
       requestedFor: input.requestedFor,
       peopleCount: input.peopleCount,
+      amountCop,
     });
   });
 
@@ -183,6 +192,8 @@ export async function changeBookingStatus(
         },
         actorUserId: user.id,
       });
+
+      await recordCommissionForBooking(client, updated);
     }
 
     if (input.status === "CANCELLED" && booking.status === "CONFIRMED") {

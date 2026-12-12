@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { touristOnboardingFields } from "./tourists";
+
 export const passwordSchema = z
   .string()
   .min(12, "La contraseña debe tener al menos 12 caracteres")
@@ -26,6 +28,7 @@ const uniqueNeighborhoodIds = z
 export const registrationSchema = z.discriminatedUnion("role", [
   z.object({
     ...registrationFields,
+    ...touristOnboardingFields,
     role: z.literal("TOURIST"),
   }),
   z.object({

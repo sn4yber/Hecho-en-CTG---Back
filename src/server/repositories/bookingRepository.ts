@@ -17,6 +17,7 @@ export interface BookingRecord {
   providerId: string;
   requestedFor: string;
   peopleCount: number;
+  amountCop: number | null;
   status: BookingStatus;
   requestedAt: Date;
   respondedAt: Date | null;
@@ -49,6 +50,8 @@ export interface BookingProvider {
   userId: string;
   businessName: string;
   hasActiveSeal: boolean;
+  referencePrice: number | null;
+  referencePriceUnit: string | null;
 }
 
 export async function getProviderForBooking(
@@ -61,8 +64,12 @@ export async function getProviderForBooking(
             EXISTS (
               SELECT 1 FROM seals s
                WHERE s.provider_id = p.id AND s.status = 'ACTIVE'
-            ) AS "hasActiveSeal"
+            ) AS "hasActiveSeal",
+            rp.amount_cop::float8 AS "referencePrice",
+            rp.unit AS "referencePriceUnit"
        FROM providers p
+       LEFT JOIN reference_prices rp
+         ON rp.provider_id = p.id AND rp.valid_to IS NULL
       WHERE p.id = $1`,
     [providerId],
   );
@@ -77,23 +84,31 @@ export async function createBooking(
     providerId: string;
     requestedFor: string;
     peopleCount: number;
+    amountCop: number | null;
   },
 ): Promise<BookingRecord> {
   const result = await client.query<BookingRecord>(
-    `INSERT INTO bookings (tourist_id, provider_id, requested_for, people_count)
-     VALUES ($1, $2, $3::date, $4)
+    `INSERT INTO bookings (tourist_id, provider_id, requested_for, people_count, amount_cop)
+     VALUES ($1, $2, $3::date, $4, $5)
      RETURNING id,
                tourist_id AS "touristId",
                provider_id AS "providerId",
                to_char(requested_for, 'YYYY-MM-DD') AS "requestedFor",
                people_count AS "peopleCount",
+               amount_cop::float8 AS "amountCop",
                status,
                requested_at AS "requestedAt",
                responded_at AS "respondedAt",
                tourist_confirmed_at AS "touristConfirmedAt",
                completed_at AS "completedAt",
                cancelled_at AS "cancelledAt"`,
-    [input.touristId, input.providerId, input.requestedFor, input.peopleCount],
+    [
+      input.touristId,
+      input.providerId,
+      input.requestedFor,
+      input.peopleCount,
+      input.amountCop,
+    ],
   );
 
   return result.rows[0];
@@ -111,6 +126,7 @@ export async function listTouristBookings(
             b.provider_id AS "providerId",
             to_char(b.requested_for, 'YYYY-MM-DD') AS "requestedFor",
             b.people_count AS "peopleCount",
+            b.amount_cop::float8 AS "amountCop",
             b.status,
             b.requested_at AS "requestedAt",
             b.responded_at AS "respondedAt",
@@ -138,6 +154,7 @@ export async function listTouristBookings(
       providerId: row.providerId,
       requestedFor: row.requestedFor,
       peopleCount: row.peopleCount,
+      amountCop: row.amountCop,
       status: row.status,
       requestedAt: row.requestedAt,
       respondedAt: row.respondedAt,
@@ -162,6 +179,7 @@ export async function listProviderBookings(
             b.provider_id AS "providerId",
             to_char(b.requested_for, 'YYYY-MM-DD') AS "requestedFor",
             b.people_count AS "peopleCount",
+            b.amount_cop::float8 AS "amountCop",
             b.status,
             b.requested_at AS "requestedAt",
             b.responded_at AS "respondedAt",
@@ -187,6 +205,7 @@ export async function listProviderBookings(
       providerId: row.providerId,
       requestedFor: row.requestedFor,
       peopleCount: row.peopleCount,
+      amountCop: row.amountCop,
       status: row.status,
       requestedAt: row.requestedAt,
       respondedAt: row.respondedAt,
@@ -241,6 +260,7 @@ export async function updateBookingStatus(
                 provider_id AS "providerId",
                 to_char(requested_for, 'YYYY-MM-DD') AS "requestedFor",
                 people_count AS "peopleCount",
+                amount_cop::float8 AS "amountCop",
                 status,
                 requested_at AS "requestedAt",
                 responded_at AS "respondedAt",
@@ -266,6 +286,7 @@ export async function confirmTouristCompletion(
                 provider_id AS "providerId",
                 to_char(requested_for, 'YYYY-MM-DD') AS "requestedFor",
                 people_count AS "peopleCount",
+                amount_cop::float8 AS "amountCop",
                 status,
                 requested_at AS "requestedAt",
                 responded_at AS "respondedAt",

@@ -10,6 +10,7 @@ import {
   upsertFormalizationProgress,
 } from "@/server/repositories/formalizationRepository";
 import { getProviderProfileByUserId } from "@/server/repositories/providerRepository";
+import { syncJourney } from "@/server/services/journeyService";
 import type { UpdateFormalizationInput } from "@/shared/schemas/formalization";
 
 async function requireProviderId(userId: string): Promise<string> {
@@ -56,11 +57,15 @@ export async function updateMyFormalization(
   return withTransaction(async (client) => {
     await setAuditActor(client, userId, "PROVIDER");
 
-    return upsertFormalizationProgress(client, {
+    const progress = await upsertFormalizationProgress(client, {
       providerId,
       stepId,
       status: input.status,
       evidenceNote: input.evidenceNote ?? null,
     });
+
+    await syncJourney(client, providerId, userId);
+
+    return progress;
   });
 }

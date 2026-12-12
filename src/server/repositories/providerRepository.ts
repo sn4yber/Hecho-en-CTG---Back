@@ -7,12 +7,14 @@ import type { UpdateProviderInput, ProviderSearchInput } from "@/shared/schemas/
 
 export type ProviderStatus = "PENDING_ENDORSEMENT" | "SEALED" | "PAUSED" | "REVOKED";
 export type SealStatus = "ACTIVE" | "PAUSED" | "REVOKED";
+export type FormalizationStatus = "FORMALIZED" | "IN_PROCESS" | "NOT_FORMALIZED";
 
 export interface ProviderProfile {
   id: string;
   businessName: string;
   shortDescription: string | null;
   status: ProviderStatus;
+  formalizationStatus: FormalizationStatus;
   neighborhood: { id: string; name: string; city: string };
   host: { id: string; name: string; organizationName: string | null };
   category: { id: string; name: string } | null;
@@ -44,6 +46,9 @@ export interface PublicProviderItem {
   priceUnit: string | null;
   avgRating: number;
   reviewCount: number;
+  formalizationStatus: FormalizationStatus;
+  completedBookings: number;
+  tier: { code: string; name: string; position: number } | null;
 }
 
 export interface HostAccount {
@@ -92,6 +97,7 @@ interface ProviderProfileRow {
   sealStatus: SealStatus | null;
   sealShortCode: string | null;
   sealGrantedAt: Date | null;
+  formalizationStatus: string | null;
 }
 
 const providerProfileSelect = `
@@ -116,7 +122,8 @@ const providerProfileSelect = `
          s.id AS "sealId",
          s.status AS "sealStatus",
          s.short_code AS "sealShortCode",
-         s.granted_at AS "sealGrantedAt"
+         s.granted_at AS "sealGrantedAt",
+         COALESCE(rnt.formalization_status, 'NOT_FORMALIZED') AS "formalizationStatus"
     FROM providers p
     JOIN neighborhoods n ON n.id = p.neighborhood_id
     JOIN hosts h ON h.id = p.host_id
@@ -126,6 +133,17 @@ const providerProfileSelect = `
       ON rp.provider_id = p.id AND rp.valid_to IS NULL
     LEFT JOIN seals s
       ON s.provider_id = p.id AND s.status <> 'REVOKED'
+    LEFT JOIN LATERAL (
+      SELECT CASE
+               WHEN rr.status = 'ACTIVE' THEN 'FORMALIZED'
+               WHEN rr.status = 'IN_PROCESS' THEN 'IN_PROCESS'
+               ELSE 'NOT_FORMALIZED'
+             END AS formalization_status
+        FROM rnt_records rr
+       WHERE rr.provider_id = p.id
+       ORDER BY rr.created_at DESC
+       LIMIT 1
+    ) rnt ON true
 `;
 
 function mapProviderProfile(row: ProviderProfileRow): ProviderProfile {
@@ -134,6 +152,7 @@ function mapProviderProfile(row: ProviderProfileRow): ProviderProfile {
     businessName: row.businessName,
     shortDescription: row.shortDescription,
     status: row.status,
+    formalizationStatus: (row.formalizationStatus ?? "NOT_FORMALIZED") as FormalizationStatus,
     neighborhood: {
       id: row.neighborhoodId,
       name: row.neighborhoodName,
@@ -335,6 +354,11 @@ interface PublicProviderBaseRow {
   priceUnit: string | null;
   avgRating: string;
   reviewCount: string;
+  formalizationStatus: string;
+  completedBookings: number;
+  tierCode: string | null;
+  tierName: string | null;
+  tierPosition: number | null;
 }
 
 interface PublicProviderRow extends PublicProviderBaseRow {
@@ -354,12 +378,38 @@ function mapPublicProvider(row: PublicProviderBaseRow): PublicProviderItem {
     priceUnit: row.priceUnit,
     avgRating: Number(row.avgRating),
     reviewCount: Number(row.reviewCount),
+    formalizationStatus: row.formalizationStatus as FormalizationStatus,
+    completedBookings: Number(row.completedBookings),
+    tier:
+      row.tierCode && row.tierName && row.tierPosition !== null
+        ? {
+            code: row.tierCode,
+            name: row.tierName,
+            position: row.tierPosition,
+          }
+        : null,
   };
 }
 
 export async function listPublicProviders(
   input: ProviderSearchInput,
 ): Promise<{ items: PublicProviderItem[]; total: number }> {
+  const orderBy =
+    input.sort === "rating"
+      ? `v.avg_rating DESC, v.review_count DESC, ppos.score DESC`
+      : input.sort === "sales"
+        ? `ppos.completed_bookings DESC, ppos.score DESC`
+        : input.sort === "formalized"
+          ? `CASE v.formalization_status
+               WHEN 'FORMALIZED' THEN 0
+               WHEN 'IN_PROCESS' THEN 1
+               ELSE 2
+             END, ppos.score DESC, v.avg_rating DESC`
+          : input.sort === "recent"
+            ? `ppos.last_sale_at DESC NULLS LAST, ppos.score DESC`
+            : `ppos.tier_position DESC NULLS LAST, ppos.score DESC,
+               v.avg_rating DESC, v.review_count DESC, v.business_name`;
+
   const result = await getDbPool().query<PublicProviderRow>(
     `SELECT v.provider_id AS "providerId",
             v.neighborhood_id AS "neighborhoodId",
@@ -372,18 +422,26 @@ export async function listPublicProviders(
             v.price_unit AS "priceUnit",
             v.avg_rating AS "avgRating",
             v.review_count AS "reviewCount",
+            v.formalization_status AS "formalizationStatus",
+            ppos.completed_bookings AS "completedBookings",
+            ppos.tier_code AS "tierCode",
+            ppos.tier_name AS "tierName",
+            ppos.tier_position AS "tierPosition",
             COUNT(*) OVER() AS total
        FROM v_provider_public v
        JOIN providers p ON p.id = v.provider_id
+       JOIN v_provider_positioning ppos ON ppos.provider_id = v.provider_id
       WHERE ($1::uuid IS NULL OR v.neighborhood_id = $1)
         AND ($2::uuid IS NULL OR p.category_id = $2)
         AND ($3::text IS NULL OR v.business_name ILIKE '%' || $3 || '%')
-      ORDER BY v.business_name, v.provider_id
-      LIMIT $4 OFFSET $5`,
+        AND ($4::text IS NULL OR v.formalization_status = $4)
+      ORDER BY ${orderBy}
+      LIMIT $5 OFFSET $6`,
     [
       input.barrio ?? null,
       input.categoria ?? null,
       input.q ?? null,
+      input.formalization ?? null,
       input.limit,
       input.offset,
     ],
@@ -409,8 +467,14 @@ export async function getPublicProviderByShortCode(
             v.reference_price AS "referencePrice",
             v.price_unit AS "priceUnit",
             v.avg_rating AS "avgRating",
-            v.review_count AS "reviewCount"
+            v.review_count AS "reviewCount",
+            v.formalization_status AS "formalizationStatus",
+            ppos.completed_bookings AS "completedBookings",
+            ppos.tier_code AS "tierCode",
+            ppos.tier_name AS "tierName",
+            ppos.tier_position AS "tierPosition"
        FROM v_provider_public v
+       JOIN v_provider_positioning ppos ON ppos.provider_id = v.provider_id
       WHERE v.short_code = $1`,
     [shortCode],
   );

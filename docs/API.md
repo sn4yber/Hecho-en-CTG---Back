@@ -53,7 +53,18 @@ Todas las respuestas de error usan el mismo sobre:
 | `DELETE` | `/api/v1/auth/sessions/:id` | Bearer | propietario | Revocar una sesión |
 | `POST` | `/api/v1/auth/change-password` | Bearer | cualquiera | Cambiar contraseña y cerrar otras sesiones |
 | `POST` | `/api/v1/auth/claim` | No | — | Reclamar cuenta de prestador con código de un solo uso |
-| `GET` | `/api/v1/providers` | No | — | Buscar prestadores con sello activo |
+| `GET` | `/api/v1/tourists/me` | Bearer | TOURIST | Perfil y onboarding del turista |
+| `PATCH` | `/api/v1/tourists/me` | Bearer | TOURIST | Completar/actualizar país, documento y viaje |
+| `GET` | `/api/v1/admin/tourists` | Bearer | ADMIN/AUDITOR | Listar turistas para trazabilidad |
+| `GET` | `/api/v1/admin/tourists/:id` | Bearer | ADMIN/AUDITOR | Detalle de trazabilidad del turista |
+| `GET` | `/api/v1/providers` | No | — | Buscar prestadores con sello activo (`sort`, `formalization`) |
+| `GET` | `/api/v1/providers/me/positioning` | Bearer | PROVIDER | Score, escalón, próxima meta y criterios |
+| `GET` | `/api/v1/providers/me/metrics` | Bearer | PROVIDER | Ventas, ingresos, rating, conversión |
+| `GET` | `/api/v1/providers/me/earnings` | Bearer | PROVIDER | Bruto, comisión y neto |
+| `GET` | `/api/v1/providers/me/earnings/commissions` | Bearer | PROVIDER | Comisiones por reserva |
+| `GET` | `/api/v1/admin/commission-settings` | Bearer | ADMIN/AUDITOR | Tasas de comisión |
+| `PATCH` | `/api/v1/admin/commission-settings` | Bearer | ADMIN | Ajustar tasas |
+| `GET` | `/api/v1/hosts/me/leaderboard` | Bearer | HOST | Ranking de prestadores del barrio |
 | `POST` | `/api/v1/hosts/me/providers` | Bearer | HOST | Registro asistido de prestador (sin email/contraseña) |
 | `GET` | `/api/v1/providers/me` | Bearer | PROVIDER | Perfil propio del prestador |
 | `PATCH` | `/api/v1/providers/me` | Bearer | PROVIDER | Actualizar perfil del prestador |
@@ -72,16 +83,65 @@ Todas las respuestas de error usan el mismo sobre:
 | `GET` | `/api/v1/formalization/steps` | No | — | Pasos de formalización |
 | `GET` | `/api/v1/providers/me/formalization` | Bearer | PROVIDER | Progreso de formalización |
 | `PATCH` | `/api/v1/providers/me/formalization/:stepId` | Bearer | PROVIDER | Actualizar paso |
+| `GET` | `/api/v1/providers/me/formalization/journey` | Bearer | PROVIDER | Etapa, próxima acción y timeline |
+| `POST` | `/api/v1/providers/me/formalization/rnt` | Bearer | PROVIDER | Subir RNT y soporte |
+| `GET` | `/api/v1/hosts/me/providers/:providerId/journey` | Bearer | HOST | Ruta del prestador |
+| `GET` | `/api/v1/admin/rnt-records` | Bearer | ADMIN/AUDITOR | RNT para revisión |
+| `PATCH` | `/api/v1/admin/rnt-records/:id` | Bearer | ADMIN | Verificar/rechazar RNT |
+| `GET` | `/api/v1/admin/formalization/funnel` | Bearer | ADMIN/AUDITOR | Embudo por etapa |
 | `POST` | `/api/v1/bookings` | Bearer | TOURIST | Crear reserva |
 | `GET` | `/api/v1/bookings/me` | Bearer | TOURIST | Reservas del turista |
 | `GET` | `/api/v1/providers/me/bookings` | Bearer | PROVIDER | Reservas del prestador |
 | `PATCH` | `/api/v1/bookings/:id/status` | Bearer | TOURIST/PROVIDER | Cambiar estado de reserva |
 | `POST` | `/api/v1/bookings/:id/confirm` | Bearer | TOURIST | Confirmar realización de la reserva |
+| `POST` | `/api/v1/conversations` | Bearer | TOURIST | Abrir conversación con un prestador |
+| `GET` | `/api/v1/conversations/me` | Bearer | TOURIST | Conversaciones del turista |
+| `GET` | `/api/v1/conversations/:id/messages` | Bearer | TOURIST/PROVIDER | Mensajes de una conversación |
+| `POST` | `/api/v1/conversations/:id/messages` | Bearer | TOURIST/PROVIDER | Enviar mensaje |
+| `GET` | `/api/v1/providers/me/conversations` | Bearer | PROVIDER | Conversaciones del prestador |
+| `GET` | `/api/v1/providers/me/services` | Bearer | PROVIDER | Servicios propios |
+| `POST` | `/api/v1/providers/me/services` | Bearer | PROVIDER | Crear servicio |
+| `PATCH` | `/api/v1/providers/me/services/:id` | Bearer | PROVIDER | Actualizar servicio |
+| `DELETE` | `/api/v1/providers/me/services/:id` | Bearer | PROVIDER | Desactivar servicio |
+| `GET` | `/api/v1/providers/:id/services` | No | — | Servicios públicos activos |
 | `GET` | `/api/v1/providers/me/points` | Bearer | PROVIDER | Saldo, nivel y progreso |
 | `GET` | `/api/v1/providers/me/points/transactions` | Bearer | PROVIDER | Libro de movimientos |
+| `GET` | `/api/v1/providers/me/rewards` | Bearer | PROVIDER | Beneficios disponibles |
+| `GET` | `/api/v1/providers/me/reward-redemptions` | Bearer | PROVIDER | Canjes del prestador |
+| `POST` | `/api/v1/providers/me/reward-redemptions` | Bearer | PROVIDER | Solicitar canje |
+| `POST` | `/api/v1/providers/me/reward-redemptions/:id/cancel` | Bearer | PROVIDER | Cancelar canje |
+| `GET` | `/api/v1/admin/rewards` | Bearer | ADMIN/AUDITOR | Catálogo de beneficios |
+| `POST` | `/api/v1/admin/rewards` | Bearer | ADMIN | Crear beneficio |
+| `PATCH` | `/api/v1/admin/rewards/:id` | Bearer | ADMIN | Actualizar beneficio |
+| `GET` | `/api/v1/admin/reward-redemptions` | Bearer | ADMIN/AUDITOR | Canjes globales |
+| `PATCH` | `/api/v1/admin/reward-redemptions/:id` | Bearer | ADMIN | Aprobar/rechazar/entregar |
 | `GET` | `/api/v1/admin/point-rules` | Bearer | ADMIN/AUDITOR | Reglas de puntos |
 | `POST` | `/api/v1/admin/point-rules` | Bearer | ADMIN | Crear regla versionada |
 | `PATCH` | `/api/v1/admin/point-rules/:id` | Bearer | ADMIN | Activar/desactivar regla |
+| `GET` | `/api/v1/training/modules` | No | — | Módulos de capacitación activos |
+| `GET` | `/api/v1/providers/me/training` | Bearer | PROVIDER | Progreso de capacitación |
+| `PATCH` | `/api/v1/providers/me/training/:moduleId` | Bearer | PROVIDER | Marcar avance del módulo |
+| `GET` | `/api/v1/admin/training-modules` | Bearer | ADMIN/AUDITOR | Módulos completos |
+| `POST` | `/api/v1/admin/training-modules` | Bearer | ADMIN | Crear módulo |
+| `PATCH` | `/api/v1/admin/training-modules/:id` | Bearer | ADMIN | Actualizar módulo |
+| `GET` | `/api/v1/providers/me/formalization/grant` | Bearer | PROVIDER | Elegibilidad y bono del prestador |
+| `POST` | `/api/v1/providers/me/formalization/grant` | Bearer | PROVIDER | Solicitar el bono |
+| `DELETE` | `/api/v1/providers/me/formalization/grant` | Bearer | PROVIDER | Cancelar la solicitud |
+| `GET` | `/api/v1/admin/formalization/grants` | Bearer | ADMIN/AUDITOR | Solicitudes de bono |
+| `GET` | `/api/v1/admin/formalization/grants/:id` | Bearer | ADMIN/AUDITOR | Detalle del bono |
+| `PATCH` | `/api/v1/admin/formalization/grants/:id` | Bearer | ADMIN | Revisar, aprobar, pagar o cerrar |
+| `GET` | `/api/v1/admin/formalization/grant-settings` | Bearer | ADMIN/AUDITOR | Parámetros del bono |
+| `PATCH` | `/api/v1/admin/formalization/grant-settings` | Bearer | ADMIN | Ajustar parámetros |
+| `GET` | `/api/v1/admin/program-budgets` | Bearer | ADMIN/AUDITOR | Presupuestos del programa |
+| `POST` | `/api/v1/admin/program-budgets` | Bearer | ADMIN | Crear presupuesto |
+| `PATCH` | `/api/v1/admin/program-budgets/:id` | Bearer | ADMIN | Actualizar presupuesto |
+| `GET` | `/api/v1/success-cases` | No | — | Casos de éxito publicados |
+| `GET` | `/api/v1/providers/me/success-case` | Bearer | PROVIDER | Caso propio y consentimiento |
+| `PUT` | `/api/v1/providers/me/success-case` | Bearer | PROVIDER | Guardar consentimiento/testimonio |
+| `GET` | `/api/v1/admin/success-cases` | Bearer | ADMIN/AUDITOR | Casos para revisión |
+| `PATCH` | `/api/v1/admin/success-cases/:id` | Bearer | ADMIN | Publicar o despublicar |
+| `GET` | `/api/v1/chat/prompt` | Bearer | ADMIN/AUDITOR | Ver el prompt de sistema del chatbot |
+| `POST` | `/api/v1/chat/validate` | Bearer | ADMIN/AUDITOR | Validar una respuesta JSON del modelo |
 | `GET` | `/api/v1/admin/reports` | Bearer | ADMIN/AUDITOR | Indicadores |
 | `GET` | `/api/v1/admin/audit` | Bearer | ADMIN/AUDITOR | Auditoría |
 | `GET` | `/api/v1/catalogs/barrios` | No | — | Barrios activos |
@@ -279,8 +339,8 @@ usuario siga activo y que sus roles estén vigentes.
 {
   "user": {
     "id": "7ba4ee62-850d-4615-acd7-f8a0f6665892",
-    "fullName": "Superadmin",
-    "email": "admin@hacka.com",
+    "fullName": "Administración",
+    "email": "admin@example.com",
     "phone": null,
     "roles": ["ADMIN"]
   }
@@ -593,6 +653,72 @@ Mismo formato que el login, más `providerId`:
 
 ---
 
+## Onboarding del turista
+
+El país, documento, viaje y contacto de emergencia se guardan para trazabilidad y
+atención. No se muestran en la búsqueda pública.
+
+### `GET /api/v1/tourists/me`
+
+Requiere `TOURIST`. Devuelve el perfil y el estado de onboarding.
+
+```json
+{
+  "id": "...",
+  "userId": "...",
+  "displayName": "Ana Pérez",
+  "country": "Estados Unidos",
+  "countryCode": "US",
+  "preferredLanguage": "en",
+  "documentType": "PASSPORT",
+  "documentNumber": "P1234567",
+  "birthDate": "1994-05-12",
+  "travelPurpose": "Turismo gastronómico",
+  "arrivalDate": "2026-12-20",
+  "departureDate": "2026-12-27",
+  "emergencyContactName": "Mary Pérez",
+  "emergencyContactPhone": "+12025550123",
+  "traceabilityConsentAt": "2026-12-12T02:00:00.000Z",
+  "onboardingCompletedAt": "2026-12-12T02:00:00.000Z",
+  "onboardingComplete": true,
+  "missingOnboardingFields": []
+}
+```
+
+### `PATCH /api/v1/tourists/me`
+
+Requiere `TOURIST`. Acepta actualización parcial:
+
+```json
+{
+  "countryCode": "CO",
+  "country": "Colombia",
+  "documentType": "NATIONAL_ID",
+  "documentNumber": "1234567890",
+  "travelPurpose": "Gastronomía y cultura",
+  "arrivalDate": "2026-12-20",
+  "departureDate": "2026-12-27",
+  "preferredLanguage": "es",
+  "emergencyContactName": "Mary Pérez",
+  "emergencyContactPhone": "+573001112233",
+  "traceabilityConsent": true
+}
+```
+
+- `countryCode`: ISO 3166-1 alfa-2.
+- `documentType`: `PASSPORT`, `NATIONAL_ID`, `DRIVER_LICENSE`, `OTHER`.
+- `documentType` y `documentNumber` van juntos.
+- `departureDate >= arrivalDate`.
+- `onboardingComplete` requiere país, documento y consentimiento de trazabilidad.
+- El número de documento es privado; solo lo ve el turista y administración/auditoría.
+
+### Administración
+
+- `GET /api/v1/admin/tourists?countryCode=US&onboardingComplete=true&limit=50&offset=0`
+- `GET /api/v1/admin/tourists/:id` — detalle con documento y contacto de emergencia.
+
+---
+
 ## `GET /api/v1/catalogs/barrios`
 
 Público. Devuelve solo barrios activos, ordenados por ciudad y nombre.
@@ -695,11 +821,24 @@ prestador pausado o revocado no aparece.
       "referencePrice": 75000,
       "priceUnit": "por persona",
       "avgRating": 0,
-      "reviewCount": 0
+      "reviewCount": 0,
+      "formalizationStatus": "NOT_FORMALIZED",
+      "completedBookings": 1,
+      "tier": {
+        "code": "CONFIABLE",
+        "name": "Confiable",
+        "position": 2
+      }
     }
   ]
 }
 ```
+
+> **Pendiente de implementación:** la ficha pública debe exponer
+> `formalizationStatus` (`FORMALIZED`, `IN_PROCESS`, `NOT_FORMALIZED`) para que el
+> turista distinga el **Sello Local** (confianza del barrio) del **Formalizado**
+> (RNT/Cámara verificados). La formalización no oculta al prestador; agrega una señal
+> de confianza más fuerte.
 
 #### Errores
 
@@ -986,7 +1125,14 @@ Solo devuelve prestadores con sello `ACTIVE`; si está pausado o revocado respon
   "referencePrice": 45000,
   "priceUnit": "por persona",
   "avgRating": 0,
-  "reviewCount": 0
+  "reviewCount": 0,
+  "formalizationStatus": "FORMALIZED",
+  "completedBookings": 12,
+  "tier": {
+    "code": "MIRADOR",
+    "name": "Mirador",
+    "position": 4
+  }
 }
 ```
 
@@ -1182,6 +1328,75 @@ Listados paginados de reservas del turista y del prestador. Filtro `status`, `li
 
 ---
 
+## Conversaciones turista-prestador
+
+Solo participantes pueden leer o escribir. Una conversación abierta por pareja
+turista/prestador.
+
+### `POST /api/v1/conversations`
+
+Requiere `TOURIST`.
+
+```json
+{ "providerId": "af91d619-f701-4da6-88a5-d6bda3de143b" }
+```
+
+Abre o reutiliza la conversación abierta. El prestador debe tener sello activo.
+
+### `GET /api/v1/conversations/me`
+
+Requiere `TOURIST`. Lista conversaciones con `businessName`, `neighborhood`,
+`shortCode`, `lastMessage` y `lastMessageAt`.
+
+### `GET /api/v1/providers/me/conversations`
+
+Requiere `PROVIDER`. Lista conversaciones con `touristName` y último mensaje.
+
+### `GET /api/v1/conversations/:id/messages`
+
+Requiere `TOURIST` o `PROVIDER` participante. Query `limit`, `offset`.
+
+### `POST /api/v1/conversations/:id/messages`
+
+Requiere `TOURIST` o `PROVIDER` participante.
+
+```json
+{ "content": "Hola, llego a las 3. ¿Tienes espacio?" }
+```
+
+- Solo el turista y el prestador de esa conversación pueden leer o escribir.
+- El primer mensaje del prestador emite `INQUIRY_ANSWERED` (10 puntos) una sola vez
+  por conversación.
+- Actualiza `last_message_at` y `provider_first_response_at`.
+
+---
+
+## Servicios del prestador
+
+### `GET/POST /api/v1/providers/me/services`
+
+Requiere `PROVIDER`.
+
+```json
+{
+  "name": "Fritos de queso",
+  "description": "Porción de 6 unidades",
+  "priceCop": 8000,
+  "unit": "por persona",
+  "active": true
+}
+```
+
+### `PATCH/DELETE /api/v1/providers/me/services/:id`
+
+Requiere `PROVIDER` propietario. `DELETE` desactiva el servicio.
+
+### `GET /api/v1/providers/:id/services`
+
+Público. Solo devuelve servicios activos de un prestador con sello `ACTIVE`.
+
+---
+
 ## Puntos
 
 El motor recibe eventos de dominio y otorga puntos según una regla activa y versionada.
@@ -1271,6 +1486,594 @@ Requiere `PROVIDER`. Devuelve el libro paginado:
 
 ---
 
+## Beneficios y canjes
+
+### `GET /api/v1/providers/me/rewards`
+
+Requiere `PROVIDER`. Devuelve beneficios activos con stock, excluyendo el bono de
+formalización (que tiene su propio flujo).
+
+### `POST /api/v1/providers/me/reward-redemptions`
+
+Requiere `PROVIDER`.
+
+```json
+{
+  "rewardId": "f1c2...",
+  "idempotencyKey": "canje-001",
+  "notes": "Para mi puesto"
+}
+```
+
+- Valida saldo, beneficio activo y stock.
+- Descuenta puntos (`REDEEM`) y stock en la misma transacción.
+- Estado inicial: `REQUESTED`.
+- La `idempotencyKey` es obligatoria (mínimo 8 caracteres). Un reintento con la misma
+  clave devuelve el canje existente (`created: false`) sin descontar dos veces.
+
+Respuesta `201` (nuevo) o `200` (repetido):
+
+```json
+{
+  "created": true,
+  "redemption": {
+    "id": "...",
+    "rewardId": "...",
+    "pointsUsed": 50,
+    "status": "REQUESTED",
+    "requestedAt": "2026-12-12T01:00:00.000Z"
+  }
+}
+```
+
+### `GET /api/v1/providers/me/reward-redemptions`
+
+Requiere `PROVIDER`. Lista paginada; filtro `status`, `limit`, `offset`.
+
+### `POST /api/v1/providers/me/reward-redemptions/:id/cancel`
+
+Requiere `PROVIDER` propietario. Solo si está `REQUESTED` o `APPROVED`. Libera los
+puntos con un `REVERSAL` y devuelve el stock. Estado final: `CANCELLED`.
+
+### Administración de beneficios
+
+| Método | Ruta | Rol |
+|---|---|---|
+| `GET` | `/api/v1/admin/rewards` | `ADMIN`/`AUDITOR` |
+| `POST` | `/api/v1/admin/rewards` | `ADMIN` |
+| `PATCH` | `/api/v1/admin/rewards/:id` | `ADMIN` |
+| `GET` | `/api/v1/admin/reward-redemptions` | `ADMIN`/`AUDITOR` |
+| `PATCH` | `/api/v1/admin/reward-redemptions/:id` | `ADMIN` |
+
+Crear beneficio:
+
+```json
+{
+  "code": "MATERIALES",
+  "name": "Kit de señalización",
+  "description": "Cartel y materiales",
+  "rewardType": "MATERIALS",
+  "pointsRequired": 50,
+  "stock": 2
+}
+```
+
+Tipos: `FORMALIZATION_GRANT`, `MATERIALS`, `VISIBILITY`, `TRAINING`, `OTHER`.
+`stock: null` significa ilimitado.
+
+Revisar canje:
+
+```json
+{ "status": "APPROVED" }
+```
+
+Transiciones: `REQUESTED → APPROVED|REJECTED`, `APPROVED → DELIVERED`.
+Un `REJECTED` libera puntos y stock. `DELIVERED` no cambia puntos.
+
+---
+
+## Capacitación progresiva
+
+La capacitación **no bloquea** sello, búsqueda, reservas ni formalización. Solo suma
+puntos y, si el programa lo configura, cuenta para el bono.
+
+### `GET /api/v1/training/modules`
+
+Pública. Devuelve los módulos activos ordenados por posición:
+
+```json
+[
+  {
+    "id": "...",
+    "position": 1,
+    "code": "ATENCION_TURISTA",
+    "title": "Atención al turista",
+    "description": "Trato cercano, expectativas claras y manejo de quejas.",
+    "pointsReward": 100
+  }
+]
+```
+
+### `GET /api/v1/providers/me/training`
+
+Requiere `PROVIDER`.
+
+```json
+{
+  "providerId": "...",
+  "modules": [
+    {
+      "id": "...",
+      "code": "ATENCION_TURISTA",
+      "status": "IN_PROGRESS",
+      "pointsReward": 100,
+      "startedAt": "2026-12-12T02:00:00.000Z",
+      "completedAt": null
+    }
+  ],
+  "progress": { "completed": 0, "total": 3, "percent": 0 }
+}
+```
+
+### `PATCH /api/v1/providers/me/training/:moduleId`
+
+```json
+{
+  "status": "DONE",
+  "evidenceNote": "Terminé el módulo en el taller"
+}
+```
+
+Estados: `NOT_STARTED`, `IN_PROGRESS`, `DONE`. Al pasar a `DONE` se otorgan los puntos
+del módulo una sola vez. La administración gestiona el catálogo con
+`GET/POST/PATCH /api/v1/admin/training-modules`.
+
+---
+
+## Bono de formalización
+
+Es el beneficio principal y **único por prestador**. Cubre costos elegibles de
+formalización (Cámara de Comercio, acompañamiento, trámites). **El RNT no se paga.**
+
+### `GET /api/v1/providers/me/formalization/grant`
+
+Requiere `PROVIDER`. Devuelve parámetros, elegibilidad y la solicitud actual.
+
+```json
+{
+  "providerId": "...",
+  "settings": {
+    "pointsRequired": 500,
+    "minCompletedBookings": 3,
+    "minDaysActive": 0,
+    "amountCop": 150000,
+    "requiresTraining": false
+  },
+  "eligibility": {
+    "eligible": true,
+    "reasons": [],
+    "criteria": {
+      "formalizationStatus": "NOT_FORMALIZED",
+      "completedBookings": 3,
+      "requiredCompletedBookings": 3,
+      "pointsBalance": 860,
+      "requiredPoints": 500,
+      "daysActive": 4,
+      "requiredDaysActive": 0,
+      "training": { "required": false, "completed": 3, "total": 3 }
+    }
+  },
+  "grant": null
+}
+```
+
+### `POST /api/v1/providers/me/formalization/grant`
+
+```json
+{
+  "notes": "Quiero formalizarme",
+  "documents": [
+    {
+      "storageKey": "grants/soporte.pdf",
+      "fileName": "soporte.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 1200
+    }
+  ]
+}
+```
+
+Crea la solicitud en `SUBMITTED`. Si ya existe una rechazada o cancelada, la reenvía.
+No permite dos solicitudes vigentes.
+
+### `DELETE /api/v1/providers/me/formalization/grant`
+
+Cancela la solicitud propia. Si estaba `APPROVED`, libera puntos y presupuesto.
+
+### `GET/PATCH /api/v1/admin/formalization/grants`
+
+`GET` lista con filtro `status` y paginación. `GET /:id` devuelve eventos y documentos.
+`PATCH /:id` cambia de estado:
+
+```json
+{
+  "status": "UNDER_REVIEW",
+  "notes": "Documentos recibidos"
+}
+```
+
+Flujo: `SUBMITTED → UNDER_REVIEW → APPROVED → PAID → CLOSED`.
+Salidas: `REJECTED` y `CANCELLED`. Al aprobar se **revalidan puntos, elegibilidad y
+presupuesto**, se descuentan los puntos y se compromete el presupuesto. Al pagar, el
+presupuesto pasa de comprometido a pagado. Al rechazar/cancelar, se liberan ambos.
+
+### `GET/PATCH /api/v1/admin/formalization/grant-settings`
+
+Parámetros configurables del bono (puntos, ventas mínimas, días, monto y si exige
+capacitación). Por defecto la capacitación **no** se exige.
+
+### `GET/POST /api/v1/admin/program-budgets` y `PATCH /:id`
+
+Presupuesto por periodo. Invariante: `comprometido + pagado <= monto`. Sin presupuesto
+disponible no se puede aprobar un bono.
+
+---
+
+## Casos de éxito
+
+El prestador autoriza y escribe su testimonio. Solo se publica si tiene formalización
+activa (`RNT` en `ACTIVE`). Al publicarse, su ruta pasa a `SUCCESS_CASE`.
+
+### `GET /api/v1/providers/me/success-case`
+
+Requiere `PROVIDER`. Devuelve `canPublish` y el caso propio (o `null`).
+
+### `PUT /api/v1/providers/me/success-case`
+
+```json
+{
+  "consent": true,
+  "testimonial": "Antes vendía sin factura y con miedo; ahora tengo clientes fijos.",
+  "beforeAfter": {
+    "before": "Ventas informales",
+    "after": "RNT y clientes fijos"
+  }
+}
+```
+
+Si `consent` es `true`, el testimonio es obligatorio (mínimo 20 caracteres). Retirar el
+consentimiento despublica el caso.
+
+### `GET /api/v1/success-cases`
+
+Pública. Solo casos con `published` y `consent`.
+
+### `GET /api/v1/admin/success-cases` y `PATCH /api/v1/admin/success-cases/:id`
+
+Lista para revisión (`?published=true|false`) y publica/despublica:
+
+```json
+{ "published": true }
+```
+
+---
+
+## CORS
+
+`src/proxy.ts` responde `OPTIONS` y agrega cabeceras a `/api/*`. Los orígenes se
+configuran con `CORS_ORIGINS` (separados por coma). Por defecto permite
+`http://localhost:3000` y `http://localhost:3001`.
+
+---
+
+## Chatbot (Ctgbot)
+
+Ctgbot es el asistente virtual de Yo Soy CTG y atiende **solo a turistas**. Todavía no
+está conectado a un modelo; el backend ya tiene el prompt de sistema y el contrato de
+acciones.
+
+### `GET /api/v1/chat/prompt`
+
+Requiere `ADMIN` o `AUDITOR`. No llama a Gemini; solo devuelve el texto que se enviará
+como instrucción de sistema.
+
+Query params opcionales: `role`, `name`, `barrio`.
+
+```json
+{
+  "version": "2026-12-12.2",
+  "prompt": "Eres Ctgbot, el asistente virtual de Yo Soy CTG..."
+}
+```
+
+El contrato de salida del modelo está en `src/shared/schemas/chat.ts`:
+
+```json
+{
+  "reply": "Déjame ver qué prestadores de Crespo tienen sello activo.",
+  "intent": "SEARCH_PROVIDERS",
+  "actions": [
+    { "type": "SEARCH_PROVIDERS", "args": { "q": "fritos", "barrio": "Crespo" } }
+  ],
+  "needsConfirmation": false,
+  "handoff": null
+}
+```
+
+El modelo no ejecuta acciones: el backend valida con Zod, ejecuta y vuelve a llamar al
+modelo con el resultado. Las escrituras requieren confirmación explícita. El detalle
+está en `docs/CHATBOT.md`.
+
+### `POST /api/v1/chat/validate`
+
+Requiere `ADMIN` o `AUDITOR`. Valida una respuesta del modelo contra
+`chatReplySchema`. No llama a Gemini.
+
+```json
+{
+  "reply": "Déjame ver qué hay en Crespo.",
+  "intent": "SEARCH_PROVIDERS",
+  "actions": [{ "type": "SEARCH_PROVIDERS", "args": { "barrio": "Crespo" } }],
+  "needsConfirmation": false,
+  "handoff": null
+}
+```
+
+Devuelve `{ "valid": true, "data": ... }` o `400` con el detalle del error.
+
+---
+
+## Ruta de formalización y RNT
+
+La formalización es el fin del producto. El sello, los puntos, los canjes y la
+visibilidad son medios. La ruta completa está en `docs/FORMALIZATION-JOURNEY.md`.
+
+### `GET /api/v1/providers/me/formalization/journey`
+
+Requiere `PROVIDER`. Devuelve la etapa actual, la próxima acción, el RNT, el progreso de
+pasos, puntos y la línea de tiempo.
+
+```json
+{
+  "providerId": "f230852f-...",
+  "businessName": "Rosa tours",
+  "stage": "FORMALIZED",
+  "stageLabel": "Formalizado",
+  "enteredAt": "2026-12-12T02:00:00.000Z",
+  "nextAction": {
+    "code": "ACTIVATE_BENEFITS",
+    "label": "Activa tus beneficios"
+  },
+  "formalizationStatus": "FORMALIZED",
+  "rnt": {
+    "id": "...",
+    "rntNumber": "RNT-2026-001",
+    "status": "ACTIVE",
+    "registrationDate": "2026-01-15",
+    "expirationDate": "2027-03-31",
+    "verifiedAt": "2026-12-12T02:00:00.000Z",
+    "documentId": "..."
+  },
+  "steps": [],
+  "progress": { "completed": 4, "total": 4 },
+  "points": { "balance": 140, "lifetimeEarned": 140 },
+  "timeline": [
+    {
+      "eventType": "STAGE_CHANGED",
+      "fromStage": "RNT_UPLOADED",
+      "toStage": "FORMALIZED",
+      "createdAt": "2026-12-12T02:00:00.000Z"
+    }
+  ]
+}
+```
+
+Etapas: `RECOGNIZED`, `ACTIVE`, `AWARE`, `PREPARING`, `RNT_UPLOADED`, `FORMALIZED`,
+`SUCCESS_CASE`.
+
+### `POST /api/v1/providers/me/formalization/rnt`
+
+Requiere `PROVIDER`. Registra el RNT y, opcionalmente, el soporte.
+
+```json
+{
+  "rntNumber": "RNT-2026-001",
+  "registrationDate": "2026-01-15",
+  "expirationDate": "2027-03-31",
+  "notes": "Registro inicial",
+  "document": {
+    "storageKey": "private/rnt/rosa-2026.pdf",
+    "fileName": "rnt-rosa.pdf",
+    "mimeType": "application/pdf",
+    "sizeBytes": 120000
+  }
+}
+```
+
+- El RNT queda en `IN_PROCESS`.
+- Se crea un `verification_event` pendiente y el documento se guarda como privado.
+- La etapa pasa a `RNT_UPLOADED`.
+- El RNT es gratuito; el programa no paga el RNT.
+
+### `GET /api/v1/hosts/me/providers/:providerId/journey`
+
+Requiere `HOST` propietario. Misma respuesta, para acompañar al prestador.
+
+### `GET /api/v1/admin/rnt-records`
+
+`ADMIN`/`AUDITOR`. Lista RNT por estado (`IN_PROCESS`, `ACTIVE`, `REJECTED`, etc.) con
+paginación.
+
+### `PATCH /api/v1/admin/rnt-records/:id`
+
+Requiere `ADMIN`.
+
+```json
+{ "status": "ACTIVE", "notes": "RNT validado" }
+```
+
+- `ACTIVE` marca el RNT y el paso final como `DONE`, y la etapa pasa a `FORMALIZED`.
+- `REJECTED` deja la etapa en `PREPARING` y la próxima acción en `FIX_RNT`.
+- `IN_PROCESS` mantiene la verificación pendiente.
+
+### `GET /api/v1/admin/formalization/funnel`
+
+`ADMIN`/`AUDITOR`. Devuelve el embudo por etapa y la tasa de conversión a formalizado.
+
+### Estado público
+
+`GET /providers` y `GET /seals/code/:shortCode` devuelven:
+
+- `NOT_FORMALIZED`: tiene sello, pero aún no RNT.
+- `IN_PROCESS`: RNT cargado, pendiente de verificación.
+- `FORMALIZED`: RNT activo verificado.
+
+La formalización **no oculta** al prestador; agrega una señal de confianza más fuerte.
+
+---
+
+## Posicionamiento
+
+La escalera de reputación está en `docs/POSITIONING.md`. **Nadie salta la escalera**:
+un prestador formalizado sigue empezando en el Primer Escalón y debe ganar ventas,
+reseñas y tiempo. La formalización da +15 de score y badge, no Mirador automático.
+
+### `GET /api/v1/providers/me/positioning`
+
+Requiere `PROVIDER`.
+
+```json
+{
+  "providerId": "...",
+  "businessName": "Fritos de Juana",
+  "score": 45.69,
+  "tier": {
+    "id": "...",
+    "code": "CONFIABLE",
+    "name": "Confiable",
+    "position": 2,
+    "benefits": "Badge de confianza y mejor orden en la búsqueda."
+  },
+  "nextTier": {
+    "code": "DESTACADO",
+    "name": "Destacado",
+    "position": 3,
+    "minScore": 50,
+    "minSales": 5,
+    "minReviews": 5,
+    "minDaysActive": 30,
+    "requiresFormalization": false
+  },
+  "components": {
+    "rating": 0,
+    "sales": 5.7,
+    "formalization": 15,
+    "complaints": 10,
+    "activity": 10,
+    "profile": 5
+  },
+  "metrics": {
+    "avgRating": 0,
+    "reviewCount": 0,
+    "completedBookings": 1,
+    "totalBookings": 1,
+    "revenueCop": 16000,
+    "avgTicketCop": 16000,
+    "formalizationStatus": "FORMALIZED"
+  },
+  "ranks": { "neighborhood": 1, "global": 1 },
+  "criteria": [
+    { "code": "SCORE", "current": 45.69, "required": 50, "met": false },
+    { "code": "SALES", "current": 1, "required": 5, "met": false },
+    { "code": "REVIEWS", "current": 0, "required": 5, "met": false },
+    { "code": "DAYS_ACTIVE", "current": 1, "required": 30, "met": false },
+    { "code": "FORMALIZATION", "current": "FORMALIZED", "required": false, "met": true }
+  ]
+}
+```
+
+### `GET /api/v1/providers/me/metrics`
+
+Requiere `PROVIDER`. Devuelve ventas completadas, solicitadas, canceladas, ingresos,
+ticket promedio, conversión, rating, reseñas, quejas y antigüedad.
+
+### `GET /api/v1/hosts/me/leaderboard`
+
+Requiere `HOST`. Ranking de sus prestadores por escalón y score.
+
+### Orden de búsqueda
+
+`GET /api/v1/providers` acepta:
+
+| Parámetro | Valores |
+|---|---|
+| `sort` | `top` (defecto), `rating`, `sales`, `formalized`, `recent` |
+| `formalization` | `FORMALIZED`, `IN_PROCESS`, `NOT_FORMALIZED` |
+
+La búsqueda pública y el QR devuelven `tier` y `completedBookings` como prueba social.
+
+---
+
+## Comisiones y earnings
+
+Modelo: el turista paga el total al prestador; el prestador paga una comisión baja
+**solo cuando el servicio se completa**. El turista no ve la comisión; el prestador sí.
+
+- **5% base** para no formalizados.
+- **3% para formalizados** (RNT activo): premio a la formalización.
+- Sobre el total acordado (`bookings.amount_cop`).
+- La tasa se congela al completar: ventas anteriores conservan su tasa.
+- Si se cancela o no se completa: sin comisión.
+
+Ejemplo con 16.000 COP:
+
+| Caso | Comisión | Neto |
+|---|---|---|
+| Informal 5% | 800 | 15.200 |
+| Formalizado 3% | 480 | 15.520 |
+
+### `GET /api/v1/providers/me/earnings`
+
+Requiere `PROVIDER`.
+
+```json
+{
+  "providerId": "...",
+  "grossCop": 16000,
+  "commissionCop": 800,
+  "netCop": 15200,
+  "pendingCommissionCop": 800,
+  "settledCommissionCop": 0,
+  "completedBookings": 1,
+  "avgTicketCop": 16000,
+  "formalizationStatus": "NOT_FORMALIZED",
+  "currentRatePercent": 5
+}
+```
+
+### `GET /api/v1/providers/me/earnings/commissions`
+
+Requiere `PROVIDER`. Lista las comisiones por reserva (`amountCop`, `ratePercent`,
+`commissionCop`, `status`, `createdAt`).
+
+### `GET/PATCH /api/v1/admin/commission-settings`
+
+`GET` para `ADMIN`/`AUDITOR`; `PATCH` solo `ADMIN`.
+
+```json
+{
+  "baseRatePercent": 5,
+  "formalizedRatePercent": 3
+}
+```
+
+> La comisión se registra como `PENDING`. El cobro real (factura periódica, prepago o
+> retención) se define con el equipo. La comisión sola no sostiene la plataforma con
+> tickets de 8.000; el ingreso principal es la licencia del anfitrión o el programa
+> público.
+
+---
+
 ## Autorización por rol
 
 No hay `middleware.ts`: en Next.js 16 ese archivo está deprecado y pasó a `proxy.ts`,
@@ -1312,11 +2115,19 @@ transacción para que los triggers de auditoría registren al actor.
 - Superadmin de desarrollo: `db/seeds/superadmin.sql` (cambiar la contraseña antes de
   publicar la demo).
 - Umbral de alertas: `db/seeds/system-settings.sql`.
+- Comisión 5% base / 3% formalizado: `db/seeds/commission-settings.sql`.
+- Módulos de capacitación: `db/seeds/training-modules.sql`.
+- Reglas de puntos: `db/seeds/point-rules.sql`.
+- Parámetros del bono y presupuesto piloto: `db/seeds/formalization-grant.sql`.
+- No hay seed de prestadores de demo: el frontend se conecta a los endpoints reales.
 
 ## Fuera de esta fase
 
-El **núcleo de puntos** ya está implementado: reglas versionadas, eventos con
-idempotencia, libro inmutable, saldo y consulta de movimientos. Faltan:
-niveles/insignias/retos administrables, recompensas y canjes, bono de formalización,
-comisiones, chat/recomendaciones y notificaciones. La lógica está mapeada en
-`docs/BUSINESS-RULES.md` y las tablas en `docs/DATA-MODEL.md`.
+El **núcleo de puntos**, los **beneficios/canjes**, la **capacitación progresiva**, la
+**ruta de formalización/RNT**, el **bono de formalización con presupuesto**, el
+**posicionamiento**, las **comisiones/earnings** y los **casos de éxito** ya están
+implementados. Faltan: niveles/insignias/retos administrables, chat/recomendaciones,
+recordatorios/nudges, notificaciones, invitación por WhatsApp, mecanismo de
+cobro/settlement de comisiones y seed de demo. La lógica está en
+`docs/BUSINESS-RULES.md`, la ruta en `docs/FORMALIZATION-JOURNEY.md`, el posicionamiento
+en `docs/POSITIONING.md` y las tablas en `docs/DATA-MODEL.md`.

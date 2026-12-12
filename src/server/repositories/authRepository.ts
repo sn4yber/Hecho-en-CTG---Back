@@ -62,8 +62,39 @@ export async function createUser(
 
   if (input.role === "TOURIST") {
     await client.query(
-      "INSERT INTO tourists (user_id, display_name) VALUES ($1, $2)",
-      [user.id, input.fullName],
+      `INSERT INTO tourists (
+         user_id, display_name, country, country_code, preferred_language,
+         document_type, document_number, birth_date, travel_purpose,
+         arrival_date, departure_date, emergency_contact_name,
+         emergency_contact_phone, traceability_consent_at,
+         onboarding_completed_at
+       )
+       VALUES (
+         $1, $2, $3, $4, COALESCE($5, 'es'),
+         $6, $7, $8::date, $9,
+         $10::date, $11::date, $12,
+         $13,
+         CASE WHEN $14::boolean THEN now() END,
+         CASE
+           WHEN $4::char(2) IS NOT NULL AND $7::text IS NOT NULL AND $14::boolean THEN now()
+         END
+       )`,
+      [
+        user.id,
+        input.fullName,
+        input.country ?? null,
+        input.countryCode ?? null,
+        input.preferredLanguage ?? null,
+        input.documentType ?? null,
+        input.documentNumber ?? null,
+        input.birthDate ?? null,
+        input.travelPurpose ?? null,
+        input.arrivalDate ?? null,
+        input.departureDate ?? null,
+        input.emergencyContactName ?? null,
+        input.emergencyContactPhone ?? null,
+        input.traceabilityConsent ?? false,
+      ],
     );
   }
 

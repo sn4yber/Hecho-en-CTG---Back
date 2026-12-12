@@ -45,6 +45,7 @@ export interface AwardEventInput {
   idempotencyKey: string;
   payload?: Record<string, unknown>;
   actorUserId?: string | null;
+  pointsOverride?: number;
 }
 
 export type AwardEventResult =
@@ -152,6 +153,11 @@ export async function awardEvent(
     return { status: "skipped", reason: "conditions_not_met" };
   }
 
+  const points = input.pointsOverride ?? rule.points;
+  if (points <= 0) {
+    return { status: "skipped", reason: "no_points" };
+  }
+
   const eventId = await createDomainEventIfAbsent(client, {
     eventType: input.eventType,
     aggregateType: input.referenceType,
@@ -181,7 +187,7 @@ export async function awardEvent(
     providerId: input.providerId,
     eventType: input.eventType,
     movementType: "EARN",
-    points: rule.points,
+    points: points,
     referenceType: input.referenceType,
     referenceId: input.referenceId,
     idempotencyKey: input.idempotencyKey,
@@ -199,8 +205,8 @@ export async function awardEvent(
 
   const balance = await applyBalanceChange(client, {
     providerId: input.providerId,
-    balanceDelta: rule.points,
-    lifetimeEarnedDelta: rule.points,
+    balanceDelta: points,
+    lifetimeEarnedDelta: points,
     lifetimeRedeemedDelta: 0,
   });
 
@@ -234,13 +240,25 @@ export async function reverseEvent(
     };
   }
 
-  if (original.movementType !== "EARN") {
+  if (original.movementType !== "EARN" && original.movementType !== "REDEEM") {
     return { status: "skipped", reason: "unsupported_reversal" };
   }
 
   const currentBalance = await getBalanceForUpdate(client, original.providerId);
-  if (!currentBalance || currentBalance.balance < original.points) {
+  if (!currentBalance) {
+    return { status: "skipped", reason: "balance_not_found" };
+  }
+  if (
+    original.movementType === "EARN" &&
+    currentBalance.balance < original.points
+  ) {
     return { status: "skipped", reason: "insufficient_balance" };
+  }
+  if (
+    original.movementType === "REDEEM" &&
+    currentBalance.lifetimeRedeemed < -original.points
+  ) {
+    return { status: "skipped", reason: "invalid_redeemed_total" };
   }
 
   const eventId = await createDomainEventIfAbsent(client, {
@@ -288,8 +306,10 @@ export async function reverseEvent(
   const balance = await applyBalanceChange(client, {
     providerId: original.providerId,
     balanceDelta: -original.points,
-    lifetimeEarnedDelta: -original.points,
-    lifetimeRedeemedDelta: 0,
+    lifetimeEarnedDelta:
+      original.movementType === "EARN" ? -original.points : 0,
+    lifetimeRedeemedDelta:
+      original.movementType === "REDEEM" ? original.points : 0,
   });
 
   const level = await getLevelForPoints(client, balance.lifetimeEarned);
@@ -298,6 +318,102 @@ export async function reverseEvent(
   await markDomainEventProcessed(client, eventId);
 
   return { status: "reversed", transaction, balance: balance.balance };
+}
+
+export interface RedeemPointsInput {
+  providerId: string;
+  points: number;
+  redemptionId: string;
+  idempotencyKey: string;
+  actorUserId: string;
+  referenceType?: string;
+  aggregateType?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export type RedeemPointsResult =
+  | { status: "redeemed"; transaction: PointTransaction; balance: number }
+  | { status: "duplicate"; transaction: PointTransaction; balance: number }
+  | { status: "skipped"; reason: string };
+
+export async function redeemPoints(
+  client: PoolClient,
+  input: RedeemPointsInput,
+): Promise<RedeemPointsResult> {
+  const existing = await findTransactionByIdempotencyKey(
+    client,
+    input.idempotencyKey,
+  );
+  if (existing) {
+    const balance = await getBalance(existing.providerId);
+    return {
+      status: "duplicate",
+      transaction: existing,
+      balance: balance?.balance ?? 0,
+    };
+  }
+
+  const currentBalance = await getBalanceForUpdate(client, input.providerId);
+  if (!currentBalance || currentBalance.balance < input.points) {
+    return { status: "skipped", reason: "insufficient_balance" };
+  }
+
+  const metadata = input.metadata ?? {};
+  const eventId = await createDomainEventIfAbsent(client, {
+    eventType: "REWARD_REDEEMED",
+    aggregateType: input.aggregateType ?? "REWARD_REDEMPTION",
+    aggregateId: input.redemptionId,
+    providerId: input.providerId,
+    payload: { points: input.points, ...metadata },
+    idempotencyKey: input.idempotencyKey,
+  });
+
+  if (!eventId) {
+    const duplicate = await findTransactionByIdempotencyKey(
+      client,
+      input.idempotencyKey,
+    );
+    if (duplicate) {
+      const balance = await getBalance(duplicate.providerId);
+      return {
+        status: "duplicate",
+        transaction: duplicate,
+        balance: balance?.balance ?? 0,
+      };
+    }
+    return { status: "skipped", reason: "duplicate_event" };
+  }
+
+  const transaction = await insertPointTransactionIfAbsent(client, {
+    providerId: input.providerId,
+    eventType: "REWARD_REDEEMED",
+    movementType: "REDEEM",
+    points: -input.points,
+    referenceType: input.referenceType ?? "REWARD_REDEMPTION",
+    referenceId: input.redemptionId,
+    idempotencyKey: input.idempotencyKey,
+    ruleId: null,
+    ruleVersion: null,
+    domainEventId: eventId,
+    reversalOfId: null,
+    metadata,
+    createdBy: input.actorUserId,
+  });
+
+  if (!transaction) {
+    return { status: "skipped", reason: "duplicate_transaction" };
+  }
+
+  const balance = await applyBalanceChange(client, {
+    providerId: input.providerId,
+    balanceDelta: -input.points,
+    lifetimeEarnedDelta: 0,
+    lifetimeRedeemedDelta: input.points,
+  });
+
+  await markDomainEventProcessed(client, eventId);
+
+  return { status: "redeemed", transaction, balance: balance.balance };
 }
 
 export async function getMyPoints(userId: string) {

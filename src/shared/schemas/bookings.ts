@@ -17,6 +17,7 @@ export const createBookingSchema = z.object({
   providerId: z.uuid(),
   requestedFor: isoDate,
   peopleCount: z.coerce.number().int().min(1).max(50),
+  amountCop: z.coerce.number().positive().max(9_999_999_999.99).optional(),
 });
 
 export const bookingStatusSchema = z.object({
